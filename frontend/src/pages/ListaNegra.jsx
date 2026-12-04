@@ -2,17 +2,26 @@ import { useState } from 'react'
 import api, { mensajeError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import Icono from '../components/Icono'
-import { Aviso, Badge, Campo, Encabezado, InputPrefijo, Modal, Opciones, PieModal, SeccionForm, TablaCargando, Vacio, useConfirmar } from '../components/UI'
+import { Aviso, Badge, Campo, Encabezado, Kpi, InputPrefijo, Modal, Opciones, PieModal, SeccionForm, TablaCargando, Vacio, useConfirmar } from '../components/UI'
 import useApi from '../hooks/useApi'
 import { PERMISOS } from '../menu'
 import { ENUMS, etiqueta, fechaHora } from '../utils/formato'
+
+const PLURAL = { TARJETA: 'Tarjetas', COMERCIO: 'Comercios', IP: 'Direcciones IP', DISPOSITIVO: 'Dispositivos' }
+const diasPara = (f) => Math.ceil((new Date(f) - Date.now()) / 86400000)
 
 /** Tarjetas, comercios, IPs o dispositivos bloqueados: si una compra coincide, el score sube a 0.99. */
 export default function ListaNegra() {
   const { tieneRol } = useAuth()
   const { datos, cargando, error, recargar } = useApi('/api/lista-negra')
+  // Para mostrar el nombre del comercio y la tarjeta (el backend guarda solo el id)
+  const comercios = useApi('/api/comercios')
+  const tarjetas = useApi('/api/tarjetas')
   const [agregando, setAgregando] = useState(false)
   const [errorAccion, setErrorAccion] = useState(null)
+  const [tipo, setTipo] = useState('')
+  const [q, setQ] = useState('')
+  const [soloActivos, setSoloActivos] = useState(true)
   const puedeAgregar = tieneRol(...PERMISOS.agregarListaNegra)
   const puedeDesactivar = tieneRol(...PERMISOS.desactivarListaNegra)
   const puedeGestionar = tieneRol(...PERMISOS.gestionarListaNegra)
@@ -28,36 +37,129 @@ export default function ListaNegra() {
     }
   }
 
+  /** Texto legible del valor bloqueado: nombre del comercio, número enmascarado de la tarjeta o el texto tal cual. */
+  function describir(l) {
+    if (l.tipo === 'COMERCIO') {
+      const c = (comercios.datos || []).find((x) => String(x.id) === l.valor)
+      return c ? { titulo: c.nombre, sub: `${etiqueta(c.categoria)} · ${c.ciudad}` } : { titulo: `Comercio #${l.valor}`, sub: null }
+    }
+    if (l.tipo === 'TARJETA') {
+      const t = (tarjetas.datos || []).find((x) => String(x.id) === l.valor)
+      return t ? { titulo: t.numeroEnmascarado, sub: `${t.cliente?.nombres || ''} ${t.cliente?.apellidos || ''}`.trim(), mono: true }
+        : { titulo: `Tarjeta #${l.valor}`, sub: null }
+    }
+    return { titulo: l.valor, sub: null, mono: true }
+  }
+
+  const lista = datos || []
+  const activos = lista.filter((l) => l.activo)
+  const porTipo = (t) => activos.filter((l) => l.tipo === t).length
+  const porVencer = activos.filter((l) => l.fechaExpiracion && diasPara(l.fechaExpiracion) <= 7).length
+  const filtro = q.trim().toLowerCase()
+  const visibles = lista.filter((l) => {
+    if (soloActivos && !l.activo) return false
+    if (tipo && l.tipo !== tipo) return false
+    if (!filtro) return true
+    const d = describir(l)
+    return `${l.valor} ${d.titulo} ${d.sub || ''} ${l.motivo || ''}`.toLowerCase().includes(filtro)
+  })
+
   return (
     <>
       <Encabezado titulo="Lista negra" descripcion="Cualquier compra que coincida se marca con riesgo crítico">
         {puedeAgregar && <button className="btn btn-primario" onClick={() => setAgregando(true)}>+ Agregar</button>}
       </Encabezado>
       <Aviso>{error || errorAccion}</Aviso>
+
+      {datos && (
+        <div className="kpis">
+          {TIPOS_LISTA.map((t) => (
+            <button key={t.valor} type="button" className={`kpi-boton ${tipo === t.valor ? 'activo' : ''}`} onClick={() => setTipo(tipo === t.valor ? '' : t.valor)}>
+              <Kpi icono={t.icono} titulo={PLURAL[t.valor]} valor={porTipo(t.valor)}
+                tono={porTipo(t.valor) ? 'rojo' : undefined} detalle={t.descripcion} />
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="panel barra-filtros">
+        <div className="barra-filtros-fila">
+          <span className="input-prefijo filtro-buscar">
+            <span className="input-prefijo-icono"><Icono nombre="buscar" size={16} /></span>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por valor, comercio, cliente o motivo" aria-label="Buscar" />
+          </span>
+          <div className="chips-filtro" role="group" aria-label="Tipo">
+            <button className={!tipo ? 'activo' : ''} onClick={() => setTipo('')}>Todos <span>{activos.length}</span></button>
+            {TIPOS_LISTA.map((t) => (
+              <button key={t.valor} className={tipo === t.valor ? 'activo' : ''} onClick={() => setTipo(tipo === t.valor ? '' : t.valor)}>
+                <Icono nombre={t.icono} size={13} /> {t.texto} <span>{porTipo(t.valor)}</span>
+              </button>
+            ))}
+          </div>
+          <button className={`chip-toggle ${soloActivos ? 'activo' : ''}`} onClick={() => setSoloActivos(!soloActivos)}>
+            {soloActivos && <Icono nombre="check" size={13} />} Solo activos
+          </button>
+          {porVencer > 0 && <span className="barra-filtros-total"><span className="chip-dato"><Icono nombre="reloj" size={12} /> {porVencer} vence(n) esta semana</span></span>}
+        </div>
+      </div>
+
       {cargando && !datos && <TablaCargando columnas={6} />}
       {datos && (
         <section className="panel sin-padding">
-          {datos.length === 0 ? <Vacio>La lista negra está vacía</Vacio> : (
+          {visibles.length === 0 ? (
+            lista.length === 0
+              ? <Vacio icono="escudo-ok" titulo="La lista negra está vacía"
+                  accion={puedeAgregar && <button className="btn btn-primario btn-sm" onClick={() => setAgregando(true)}>+ Agregar el primero</button>}>
+                  También puedes bloquear datos directamente desde el detalle de una alerta.
+                </Vacio>
+              : <Vacio icono="buscar" titulo="Sin resultados"
+                  accion={<button className="btn btn-sec btn-sm" onClick={() => { setTipo(''); setQ(''); setSoloActivos(false) }}>Ver todo</button>}>
+                  Ningún registro coincide con los filtros.
+                </Vacio>
+          ) : (
             <div className="tabla-scroll">
-              <table className="tabla">
-                <thead><tr><th>Tipo</th><th>Valor</th><th>Motivo</th><th>Vence</th><th>Estado</th><th>Agregado</th>{puedeDesactivar && <th />}</tr></thead>
+              <table className="tabla tabla-lista-negra">
+                <thead><tr><th>Bloqueado</th><th>Motivo</th><th>Vigencia</th><th>Agregado</th>{puedeDesactivar && <th />}</tr></thead>
                 <tbody>
-                  {datos.map((l) => (
-                    <tr key={l.id} className={l.activo ? '' : 'fila-inactiva'}>
-                      <td>{etiqueta(l.tipo)}</td>
-                      <td className="mono">{l.valor}</td>
-                      <td>{l.motivo || '—'}</td>
-                      <td>{l.fechaExpiracion ? fechaHora(l.fechaExpiracion) : 'Permanente'}</td>
-                      <td><Badge valor={l.activo ? 'ACTIVO' : 'INACTIVO'} /></td>
-                      <td>{fechaHora(l.fechaCreacion)}</td>
-                      {puedeDesactivar && (
-                        <td className="der nowrap">
-                          {l.activo && <button className="btn btn-sec btn-sm" onClick={async () => (await confirmar({ titulo: '¿Desactivar este registro?', mensaje: `Las compras que coincidan con ${l.valor} dejarán de marcarse como críticas.`, textoOk: 'Desactivar', tono: 'primario', icono: 'prohibido' })) && ejecutar(() => api.patch(`/api/lista-negra/${l.id}/desactivar`))}>Desactivar</button>}{' '}
-                          {puedeGestionar && <button className="btn btn-peligro-sec btn-sm" onClick={async () => (await confirmar({ titulo: '¿Eliminar este registro?', mensaje: 'Se borrará de forma permanente de la lista negra. Si solo quieres dejar de aplicarlo, usa «Desactivar».', textoOk: 'Eliminar', icono: 'basura' })) && ejecutar(() => api.delete(`/api/lista-negra/${l.id}`))}>Eliminar</button>}
+                  {visibles.map((l) => {
+                    const t = TIPOS_LISTA.find((x) => x.valor === l.tipo)
+                    const d = describir(l)
+                    const dias = l.fechaExpiracion ? diasPara(l.fechaExpiracion) : null
+                    return (
+                      <tr key={l.id} className={l.activo ? '' : 'fila-inactiva'}>
+                        <td>
+                          <span className="ln-item">
+                            <span className={`ln-icono ${l.activo ? '' : 'inactivo'}`}><Icono nombre={t?.icono || 'prohibido'} size={16} /></span>
+                            <span className="celda-doble">
+                              <strong className={d.mono ? 'mono' : ''}>{d.titulo}</strong>
+                              <small>{t?.texto}{d.sub ? ` · ${d.sub}` : ''}</small>
+                            </span>
+                          </span>
                         </td>
-                      )}
-                    </tr>
-                  ))}
+                        <td className="ln-motivo">{l.motivo || <span className="muted">Sin motivo</span>}</td>
+                        <td>
+                          {!l.activo ? <Badge valor="INACTIVO" />
+                            : dias == null ? <span className="chip-dato chip-rojo">Permanente</span>
+                              : <span className="celda-doble">
+                                  <span className={dias <= 7 ? 'texto-alerta' : ''}>{dias <= 0 ? 'Vence hoy' : `Vence en ${dias} día${dias === 1 ? '' : 's'}`}</span>
+                                  <small>{fechaHora(l.fechaExpiracion)}</small>
+                                </span>}
+                        </td>
+                        <td>
+                          <span className="celda-doble">
+                            <span>{fechaHora(l.fechaCreacion)}</span>
+                            {l.creadoPor && <small>por {l.creadoPor}</small>}
+                          </span>
+                        </td>
+                        {puedeDesactivar && (
+                          <td className="der nowrap">
+                            {l.activo && <button className="btn btn-sec btn-sm" onClick={async () => (await confirmar({ titulo: '¿Desactivar este registro?', mensaje: `Las compras que coincidan con ${d.titulo} dejarán de marcarse como críticas.`, textoOk: 'Desactivar', tono: 'primario', icono: 'prohibido' })) && ejecutar(() => api.patch(`/api/lista-negra/${l.id}/desactivar`))}>Desactivar</button>}{' '}
+                            {puedeGestionar && <button className="btn btn-peligro-sec btn-sm btn-icono" title="Eliminar" aria-label="Eliminar" onClick={async () => (await confirmar({ titulo: '¿Eliminar este registro?', mensaje: 'Se borrará de forma permanente de la lista negra. Si solo quieres dejar de aplicarlo, usa «Desactivar».', textoOk: 'Eliminar', icono: 'basura' })) && ejecutar(() => api.delete(`/api/lista-negra/${l.id}`))}><Icono nombre="basura" size={14} /></button>}
+                          </td>
+                        )}
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -76,7 +178,7 @@ const TIPOS_LISTA = [
   { valor: 'IP', texto: 'Dirección IP', descripcion: 'Compras en línea', icono: 'actividad' },
   { valor: 'DISPOSITIVO', texto: 'Dispositivo', descripcion: 'Celular o computadora', icono: 'telefono' },
 ]
-const VIGENCIAS = [
+export const VIGENCIAS = [
   { dias: '7', texto: '7 días' },
   { dias: '30', texto: '30 días' },
   { dias: '90', texto: '90 días' },

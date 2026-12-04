@@ -9,6 +9,7 @@ import useApi from '../hooks/useApi'
 import { PERMISOS } from '../menu'
 import { etiqueta, fechaHora, moneda } from '../utils/formato'
 import { FormCaso } from './Casos'
+import { VIGENCIAS } from './ListaNegra'
 
 const COLOR_NIVEL = { BAJO: 'var(--verde)', MEDIO: 'var(--amarillo)', ALTO: 'var(--naranja)', CRITICO: 'var(--rojo)' }
 
@@ -32,11 +33,16 @@ export default function AlertaDetalle() {
   const historial = useApi(`/api/alertas/${id}/historial`)
   const notificaciones = useApi(`/api/alertas/${id}/notificaciones`)
   const atenciones = useApi(`/api/alertas/${id}/atenciones`)
+  const puedeBloquear = tieneRol(...PERMISOS.agregarListaNegra)
+  // Para marcar qué datos de la compra ya están en la lista negra
+  const listaNegra = useApi(puedeBloquear ? '/api/lista-negra' : null)
 
   const [modal, setModal] = useState(null) // 'decidir' | 'escalar' | 'asignar' | 'atencion' | 'caso'
   const [aviso, setAviso] = useState(null)
   const [errorAccion, setErrorAccion] = useState(null)
   const [ocupado, setOcupado] = useState(false)
+  const [bloquear, setBloquear] = useState(null) // tipos preseleccionados al abrir "Agregar a lista negra"
+  const [enlaceAviso, setEnlaceAviso] = useState(null) // { enlace, vence } cuando el cliente no tiene correo
 
   if (cargando && !a) return <Cargando />
   if (error) return <Aviso>{error}</Aviso>
@@ -80,6 +86,25 @@ export default function AlertaDetalle() {
     setModal(m)
   }
   const cerrar = () => setModal(null)
+
+  /** Reenvía el aviso. Si el cliente no tiene correo (canal WEB), muestra el enlace para dárselo por otro medio. */
+  const reenviarAviso = () => accion(async () => {
+    const { data } = await api.post(`/api/notificaciones/alerta/${id}/reenviar`)
+    const n = data?.notificacion
+    if (n?.canal === 'EMAIL') return { mensaje: `Se envió un nuevo aviso a ${cliente?.correo || 'su correo'}` }
+    setEnlaceAviso({ enlace: data?.enlace, vence: n?.fechaExpiracion })
+    return { mensaje: 'Se generó un nuevo enlace de validación (el cliente no tiene correo)' }
+  })
+
+  // Valores de esta compra que pueden bloquearse y si ya están en la lista negra
+  const bloqueado = (tipo, valor) => valor != null && (listaNegra.datos || [])
+    .some((l) => l.activo && l.tipo === tipo && l.valor === String(valor))
+  const abrirBloqueo = (tipos) => { setErrorAccion(null); setBloquear(tipos) }
+  const botonBloqueo = (tipo, valor) => !puedeBloquear || valor == null ? null : bloqueado(tipo, valor)
+    ? <span className="chip-bloqueado"><Icono nombre="prohibido" size={12} /> En lista negra</span>
+    : <button type="button" className="btn-bloquear" onClick={() => abrirBloqueo([tipo])} title="Agregar a la lista negra">
+        <Icono nombre="prohibido" size={13} /> Bloquear
+      </button>
 
   const factores = [...(a.factores || [])].sort((x, y) => (y.impacto || 0) - (x.impacto || 0))
   const maxImpacto = Math.max(0.01, ...factores.map((f) => f.impacto || 0))
@@ -158,7 +183,7 @@ export default function AlertaDetalle() {
       </section>
 
       {/* ---------- Acciones según rol y estado ---------- */}
-      {(activa || (!a.caso && puede('crearCaso'))) && (
+      {(activa || (!a.caso && puede('crearCaso')) || puedeBloquear) && (
         <div className="barra-acciones">
           <span className="barra-acciones-titulo">Acciones</span>
           {activa && puede('tomarAlerta') && a.asignadoA?.id !== usuario.id && (
@@ -172,11 +197,14 @@ export default function AlertaDetalle() {
           )}
           {activa && puede('registrarAtencion') && <button className="btn btn-sec" onClick={() => abrir('atencion')}><Icono nombre="telefono" size={16} /> Registrar llamada</button>}
           {activa && puede('reenviarNotificacion') && (
-            <button className="btn btn-sec" disabled={ocupado} onClick={() => accion(() => api.post(`/api/notificaciones/alerta/${id}/reenviar`), 'Se envió una nueva notificación al cliente')}>
+            <button className="btn btn-sec" disabled={ocupado} onClick={reenviarAviso}>
               <Icono nombre="correo" size={16} /> Reenviar aviso
             </button>
           )}
           {!a.caso && puede('crearCaso') && <button className="btn btn-sec" onClick={() => abrir('caso')}><Icono nombre="caso" size={16} /> Crear caso</button>}
+          {puedeBloquear && (
+            <button className="btn btn-peligro-sec" onClick={() => abrirBloqueo([])}><Icono nombre="prohibido" size={16} /> Lista negra</button>
+          )}
           <div className="espaciador" />
           {activa && puedeDecidir && (
             <button className="btn btn-primario btn-destacado" onClick={() => abrir('decidir')}>
@@ -226,12 +254,13 @@ export default function AlertaDetalle() {
             <Detalles items={[
               ['Código', <span key="c" className="mono">{tx.codigo}</span>],
               ['Fecha y hora', fechaHora(tx.fechaHora)],
-              ['Comercio', `${tx.comercio?.nombre} (${etiqueta(tx.comercio?.categoria)})`],
+              ['Comercio', <span key="co" className="dato-accion">{tx.comercio?.nombre} <span className="muted">({etiqueta(tx.comercio?.categoria)})</span>{botonBloqueo("COMERCIO", tx.comercio?.id)}</span>],
               ['Canal', etiqueta(tx.canal)],
               ['Ciudad', tx.ciudad],
               ['Estado de la transacción', <Badge key="e" valor={tx.estado} />],
-              ['IP', tx.ip ? <span key="ip" className="mono">{tx.ip}</span> : null],
-              ['Dispositivo', tx.dispositivo ? <span key="d" className="mono">{tx.dispositivo}</span> : null],
+              ['IP', tx.ip ? <span key="ip" className="dato-accion"><span className="mono">{tx.ip}</span>{botonBloqueo("IP", tx.ip)}</span> : null],
+              ['Dispositivo', tx.dispositivo ? <span key="d" className="dato-accion"><span className="mono">{tx.dispositivo}</span>{botonBloqueo("DISPOSITIVO", tx.dispositivo)}</span> : null],
+              ['Tarjeta', tarjeta ? <span key="t" className="dato-accion"><span className="mono">{tarjeta.numeroEnmascarado}</span>{botonBloqueo("TARJETA", tarjeta.id)}</span> : null],
             ]} />
           </section>
 
@@ -317,6 +346,16 @@ export default function AlertaDetalle() {
         <FormCaso abierto alertaInicial={a.id} clienteId={cliente?.id} alCerrar={cerrar}
           alGuardar={(caso) => navigate(`/casos/${caso.id}`)} />
       )}
+      {bloquear && (
+        <ModalBloqueoRapido alerta={a} preseleccion={bloquear} bloqueado={bloqueado} alCerrar={() => setBloquear(null)}
+          alListo={(n) => {
+            setBloquear(null)
+            setAviso(`${n === 1 ? 'Se agregó 1 elemento' : `Se agregaron ${n} elementos`} a la lista negra`)
+            listaNegra.recargar()
+            historial.recargar()
+          }} />
+      )}
+      {enlaceAviso && <ModalEnlace {...enlaceAviso} cliente={cliente} alCerrar={() => setEnlaceAviso(null)} />}
       <ModalAtencion abierto={modal === 'atencion'} alerta={a} puedeEscalar={puede('escalarAlerta')} error={errorAccion} enviando={ocupado}
         alCerrar={cerrar} alEnviar={(cuerpo) => accion(() => registrarLlamada(id, cuerpo))} />
     </>
@@ -499,6 +538,136 @@ function ModalAsignar({ abierto, alCerrar, alEnviar, error, enviando, actual }) 
         </div>
         <PieModal alCancelar={alCerrar} enviando={enviando} texto="Asignar" icono="usuarios" deshabilitado={!usuarioId} />
       </form>
+    </Modal>
+  )
+}
+
+/** Agrega a la lista negra la IP, el dispositivo, el comercio o la tarjeta de la compra, sin salir de la alerta. */
+function ModalBloqueoRapido({ alerta, preseleccion, bloqueado, alCerrar, alListo }) {
+  const tx = alerta.transaccion
+  const opciones = [
+    { tipo: 'IP', valor: tx.ip, titulo: 'Dirección IP', dato: tx.ip, icono: 'actividad', nota: 'Compras desde esa red' },
+    { tipo: 'DISPOSITIVO', valor: tx.dispositivo, titulo: 'Dispositivo', dato: tx.dispositivo, icono: 'telefono', nota: 'Compras desde ese equipo' },
+    { tipo: 'COMERCIO', valor: tx.comercio?.id, titulo: 'Comercio', dato: tx.comercio?.nombre, icono: 'comercio', nota: 'Afecta a todos los clientes' },
+    { tipo: 'TARJETA', valor: tx.tarjeta?.id, titulo: 'Tarjeta', dato: tx.tarjeta?.numeroEnmascarado, icono: 'tarjeta', nota: 'Cualquier compra con esta tarjeta' },
+  ].filter((o) => o.valor != null && o.valor !== '')
+  const [sel, setSel] = useState(() => preseleccion.filter((t) => opciones.some((o) => o.tipo === t && !bloqueado(t, o.valor))))
+  const [motivo, setMotivo] = useState(`Alerta ${alerta.codigo} · transacción ${tx.codigo}`)
+  const [dias, setDias] = useState('30')
+  const [error, setError] = useState(null)
+  const [enviando, setEnviando] = useState(false)
+  const alternar = (t) => setSel((s) => (s.includes(t) ? s.filter((x) => x !== t) : [...s, t]))
+
+  async function enviar(e) {
+    e.preventDefault()
+    setError(null)
+    setEnviando(true)
+    let hechos = 0
+    try {
+      for (const o of opciones.filter((x) => sel.includes(x.tipo))) {
+        await api.post('/api/lista-negra', { tipo: o.tipo, valor: String(o.valor), motivo: motivo || null, diasVigencia: dias ? Number(dias) : null })
+        hechos += 1
+      }
+      alListo(hechos)
+    } catch (err) {
+      setError(`${hechos ? `Se agregaron ${hechos}, pero falló el resto: ` : ''}${mensajeError(err)}`)
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <Modal titulo="Agregar a la lista negra" subtitulo={`Datos de la compra ${tx.codigo}`} icono="prohibido" tono="rojo" abierto alCerrar={alCerrar} ancho={600}>
+      <form className="form-modal" onSubmit={enviar}>
+        <Aviso alCerrar={() => setError(null)}>{error}</Aviso>
+        <div className="campo">
+          <span className="campo-etiqueta">¿Qué quieres bloquear? <span className="campo-extra">{sel.length} seleccionado(s)</span></span>
+          <div className="bloqueo-opciones">
+            {opciones.map((o) => {
+              const ya = bloqueado(o.tipo, o.valor)
+              const marcado = sel.includes(o.tipo)
+              return (
+                <button type="button" key={o.tipo} disabled={ya} onClick={() => alternar(o.tipo)}
+                  className={`bloqueo-opcion ${marcado ? 'sel' : ''} ${ya ? 'ya' : ''}`} aria-pressed={marcado}>
+                  <span className="bloqueo-icono"><Icono nombre={o.icono} size={16} /></span>
+                  <span className="bloqueo-textos">
+                    <strong>{o.titulo}</strong>
+                    <span className="mono">{o.dato}</span>
+                    <small>{ya ? 'Ya está en la lista negra' : o.nota}</small>
+                  </span>
+                  <span className="bloqueo-check">{(marcado || ya) && <Icono nombre={ya ? 'prohibido' : 'check'} size={16} />}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <div className="campo">
+          <span className="campo-etiqueta">Duración del bloqueo</span>
+          <div className="chips">
+            {VIGENCIAS.map((v) => (
+              <button type="button" key={v.texto} className={`chip ${dias === v.dias ? 'sel' : ''}`} onClick={() => setDias(v.dias)}>{v.texto}</button>
+            ))}
+          </div>
+        </div>
+        <Campo etiqueta="Motivo" opcional extra={`${motivo.length}/300`}>
+          <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={2} maxLength={300} />
+        </Campo>
+        <div className="nota nota-peligro">
+          <Icono nombre="escudo-alerta" size={16} />
+          <span>Toda compra futura que coincida se marcará con <strong>riesgo crítico (99%)</strong>.</span>
+        </div>
+        <PieModal alCancelar={alCerrar} enviando={enviando} deshabilitado={!sel.length} icono="prohibido" tono="peligro"
+          texto={sel.length > 1 ? `Bloquear ${sel.length} elementos` : 'Agregar a la lista negra'} />
+      </form>
+    </Modal>
+  )
+}
+
+/** Enlace de validación para un cliente sin correo: el analista se lo envía por SMS, WhatsApp o se lo dicta. */
+function ModalEnlace({ enlace, vence, cliente, alCerrar }) {
+  const [copiado, setCopiado] = useState(false)
+  const telefono = cliente?.telefono?.replace(/\D/g, '')
+  const texto = `Hola ${cliente?.nombres || ''}, BBVA detectó una compra con tu tarjeta. Confírmala aquí: ${enlace}`
+
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(enlace)
+      setCopiado(true)
+      setTimeout(() => setCopiado(false), 2000)
+    } catch { /* sin permiso de portapapeles: el campo queda seleccionable */ }
+  }
+
+  return (
+    <Modal titulo="Enlace de validación" subtitulo="El cliente no tiene correo registrado" icono="correo" abierto alCerrar={alCerrar} ancho={560}>
+      <div className="form-modal">
+        <p className="enlace-intro">
+          Envíale este enlace a <strong>{cliente ? `${cliente.nombres} ${cliente.apellidos}` : 'el cliente'}</strong> por
+          SMS o WhatsApp para que confirme si reconoce la compra.
+        </p>
+        <div className="enlace-caja">
+          <input readOnly value={enlace || ''} onFocus={(e) => e.target.select()} aria-label="Enlace de validación" className="mono" />
+          <button type="button" className={`btn ${copiado ? 'btn-exito' : 'btn-primario'}`} onClick={copiar}>
+            <Icono nombre="check" size={15} /> {copiado ? 'Copiado' : 'Copiar'}
+          </button>
+        </div>
+        <div className="enlace-acciones">
+          <a className="btn btn-sec btn-sm" href={enlace} target="_blank" rel="noreferrer"><Icono nombre="ojo" size={14} /> Abrir</a>
+          {telefono && (
+            <a className="btn btn-sec btn-sm" href={`https://wa.me/51${telefono}?text=${encodeURIComponent(texto)}`} target="_blank" rel="noreferrer">
+              <Icono nombre="telefono" size={14} /> Enviar por WhatsApp
+            </a>
+          )}
+          {telefono && (
+            <a className="btn btn-sec btn-sm" href={`sms:+51${telefono}?body=${encodeURIComponent(texto)}`}>
+              <Icono nombre="correo" size={14} /> SMS
+            </a>
+          )}
+        </div>
+        <small className="muted">
+          {vence ? `El enlace vence el ${fechaHora(vence)}. ` : ''}Al abrirlo, el cliente verá los datos de la compra y podrá confirmarla o rechazarla.
+        </small>
+        <div className="modal-pie"><button type="button" className="btn btn-primario" onClick={alCerrar}>Listo</button></div>
+      </div>
     </Modal>
   )
 }

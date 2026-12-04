@@ -29,6 +29,15 @@ class UtilsTest {
     }
 
     @Test
+    void reconoceDistritosComoLosDevuelveElMapa() {
+        assertThat(GeoUtils.coordenadas("Castilla")).isNotNull();
+        assertThat(GeoUtils.coordenadas("Veintiséis de Octubre")).isNotNull();
+        assertThat(GeoUtils.coordenadas("Distrito de Miraflores")).isNotNull();
+        assertThat(GeoUtils.coordenadas("  San   Juan de Lurigancho ")).isNotNull();
+        assertThat(GeoUtils.coordenadas("Ciudad inventada")).isNull();
+    }
+
+    @Test
     void convierteScoreEnNivelDeRiesgo() {
         assertThat(NivelRiesgo.desdeScore(0.10, 0.70, 0.90)).isEqualTo(NivelRiesgo.BAJO);
         assertThat(NivelRiesgo.desdeScore(0.50, 0.70, 0.90)).isEqualTo(NivelRiesgo.MEDIO);

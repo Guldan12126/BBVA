@@ -41,13 +41,25 @@ async function direccionDe([lat, lon]) {
   return { texto, ciudad: ciudad || '' }
 }
 
-export default function MapaDireccion({ direccion, ciudad, alElegir, alCerrar }) {
+/**
+ * Props:
+ * - direccion / ciudad: texto actual (para centrar el mapa si no hay punto).
+ * - punto: [lat, lon] ya guardado; si llega, el mapa abre con el pin ahí.
+ * - titulo / descripcion: textos de la cabecera (por defecto, para una dirección).
+ * - alElegir({ direccion, ciudad, latitud, longitud }) al confirmar.
+ */
+export default function MapaDireccion({
+  direccion, ciudad, punto: puntoInicial, alElegir, alCerrar,
+  titulo = 'Elegir dirección en el mapa',
+  descripcion = 'Busca la calle o haz clic en el mapa. Puedes arrastrar el pin para ajustarla.',
+}) {
   const contenedor = useRef(null)
   const mapa = useRef(null)
   const marcador = useRef(null)
   const [busqueda, setBusqueda] = useState(direccion || '')
   const [elegida, setElegida] = useState(direccion || '')
   const [ciudadElegida, setCiudadElegida] = useState('')
+  const [puntoElegido, setPuntoElegido] = useState(puntoInicial || null)
   const [estado, setEstado] = useState(null) // { tipo: 'cargando' | 'error', texto }
 
   function ponerPin(punto) {
@@ -60,6 +72,7 @@ export default function MapaDireccion({ direccion, ciudad, alElegir, alCerrar })
   async function elegirPunto(latlng) {
     const punto = [latlng.lat, latlng.lng]
     ponerPin(punto)
+    setPuntoElegido(punto)
     setEstado({ tipo: 'cargando', texto: 'Buscando la dirección…' })
     try {
       const { texto, ciudad: c } = await direccionDe(punto)
@@ -100,6 +113,7 @@ export default function MapaDireccion({ direccion, ciudad, alElegir, alCerrar })
     let vivo = true
     ;(async () => {
       try {
+        if (puntoInicial) { m.setView(puntoInicial, 16); ponerPin(puntoInicial); return }
         const punto = direccion ? await buscarDireccion(direccion, ciudad) : null
         if (vivo && punto) { m.setView(punto, 17); ponerPin(punto); return }
         const centro = ciudad ? await buscarCiudad(ciudad) : null
@@ -124,11 +138,11 @@ export default function MapaDireccion({ direccion, ciudad, alElegir, alCerrar })
 
   const ventana = (
     <div className="mapa-fondo" onMouseDown={(e) => e.target === e.currentTarget && alCerrar()}>
-      <div className="mapa-ventana" role="dialog" aria-modal="true" aria-label="Elegir dirección en el mapa">
+      <div className="mapa-ventana" role="dialog" aria-modal="true" aria-label={titulo}>
         <div className="mapa-cabecera">
           <div>
-            <h3>Elegir dirección en el mapa</h3>
-            <p>Busca la calle o haz clic en el mapa. Puedes arrastrar el pin para ajustarla.</p>
+            <h3>{titulo}</h3>
+            <p>{descripcion}</p>
           </div>
           <button type="button" className="modal-cerrar" onClick={alCerrar} aria-label="Cerrar">×</button>
         </div>
@@ -150,14 +164,26 @@ export default function MapaDireccion({ direccion, ciudad, alElegir, alCerrar })
         <div ref={contenedor} className="mapa-lienzo" />
 
         <p className={`mapa-estado ${estado?.tipo === 'error' ? 'error' : ''}`}>
-          {estado?.texto || (elegida ? <>Dirección: <strong>{elegida}</strong>{ciudadElegida && <> · Ciudad: <strong>{ciudadElegida}</strong></>}</> : 'Aún no has marcado ningún punto.')}
+          {estado?.texto || (elegida || puntoElegido
+            ? <>
+                {elegida && <>Dirección: <strong>{elegida}</strong></>}
+                {ciudadElegida && <> · Ciudad: <strong>{ciudadElegida}</strong></>}
+                {puntoElegido && <span className="mono"> · {puntoElegido[0].toFixed(5)}, {puntoElegido[1].toFixed(5)}</span>}
+              </>
+            : 'Aún no has marcado ningún punto.')}
         </p>
 
         <div className="mapa-pie">
           <button type="button" className="btn btn-sec" onClick={alCerrar}>Cancelar</button>
-          <button type="button" className="btn btn-primario" disabled={!elegida || estado?.tipo === 'cargando'}
-            onClick={() => { alElegir({ direccion: elegida, ciudad: ciudadElegida }); alCerrar() }}>
-            <Icono nombre="check" size={16} /> Usar esta dirección
+          <button type="button" className="btn btn-primario" disabled={!puntoElegido || estado?.tipo === 'cargando'}
+            onClick={() => {
+              alElegir({
+                direccion: elegida, ciudad: ciudadElegida,
+                latitud: Number(puntoElegido[0].toFixed(6)), longitud: Number(puntoElegido[1].toFixed(6)),
+              })
+              alCerrar()
+            }}>
+            <Icono nombre="check" size={16} /> Usar esta ubicación
           </button>
         </div>
       </div>

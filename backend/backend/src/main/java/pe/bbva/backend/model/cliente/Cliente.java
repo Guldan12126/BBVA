@@ -35,6 +35,11 @@ public class Cliente extends Auditable {
     @Column(length = 200)
     private String direccion;
 
+    /** Punto elegido en el mapa para la dirección (opcional). */
+    private Double latitud;
+
+    private Double longitud;
+
     public Cliente() {
     }
 
@@ -100,6 +105,22 @@ public class Cliente extends Auditable {
 
     public void setDireccion(String direccion) {
         this.direccion = direccion;
+    }
+
+    public Double getLatitud() {
+        return latitud;
+    }
+
+    public void setLatitud(Double latitud) {
+        this.latitud = latitud;
+    }
+
+    public Double getLongitud() {
+        return longitud;
+    }
+
+    public void setLongitud(Double longitud) {
+        this.longitud = longitud;
     }
 
     public String getNombreCompleto() {

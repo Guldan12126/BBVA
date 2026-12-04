@@ -32,7 +32,7 @@ export default function DashboardAnalista() {
           titulo: `${r.misPendientes} ${r.misPendientes === 1 ? 'alerta pendiente' : 'alertas pendientes'} en tu cola`,
           texto: 'Empieza por la de mayor probabilidad',
         } : r.sinAsignar > 0 ? {
-          to: '/alertas', icono: 'bandeja', tono: 'azul', accion: 'Tomar alertas',
+          to: '/alertas?vista=cola&libres=1', icono: 'bandeja', tono: 'azul', accion: 'Tomar alertas',
           titulo: `${r.sinAsignar} ${r.sinAsignar === 1 ? 'alerta sin asignar' : 'alertas sin asignar'}`,
           texto: 'Tu cola está vacía: toma una de la cola general',
         } : null}
@@ -60,7 +60,7 @@ export default function DashboardAnalista() {
           </TituloPanel>
           <ListaAlertas alertas={r.miCola} vacio={
             <Vacio icono="escudo-ok" titulo="No tienes alertas asignadas"
-              accion={r.sinAsignar > 0 && <Link to="/alertas" className="btn btn-primario btn-sm">Tomar de la cola ({r.sinAsignar})</Link>}>
+              accion={r.sinAsignar > 0 && <Link to="/alertas?vista=cola&libres=1" className="btn btn-primario btn-sm">Tomar de la cola ({r.sinAsignar})</Link>}>
               {r.sinAsignar > 0 ? 'Hay alertas sin asignar esperando revisión.' : 'La cola general también está al día.'}
             </Vacio>
           } />

@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -76,17 +77,19 @@ public class AlertaController {
                                @RequestParam(required = false) NivelRiesgo nivel,
                                @RequestParam(required = false) Long asignadoId,
                                @RequestParam(required = false) Boolean activas,
+                               @RequestParam(defaultValue = "false") boolean sinAsignar,
                                @RequestParam(required = false) String q,
                                @PageableDefault(size = 20) Pageable pageable) {
-        return alertaService.buscar(estado, nivel, asignadoId, activas, q, pageable);
+        return alertaService.buscar(estado, nivel, asignadoId, activas, sinAsignar, q, pageable);
     }
 
     @GetMapping("/cola")
     @Operation(summary = "Cola de alertas activas ordenada por probabilidad de fraude")
     public Page<Alerta> cola(@RequestParam(required = false) NivelRiesgo nivel,
+                             @RequestParam(defaultValue = "false") boolean sinAsignar,
                              @RequestParam(required = false) String q,
                              @PageableDefault(size = 20) Pageable pageable) {
-        return alertaService.cola(nivel, q, pageable);
+        return alertaService.cola(nivel, sinAsignar, q, pageable);
     }
 
     @GetMapping("/mias")
@@ -109,8 +112,11 @@ public class AlertaController {
     }
 
     @GetMapping("/transaccion/{transaccionId}")
-    public Alerta porTransaccion(@PathVariable Long transaccionId) {
-        return alertaService.porTransaccion(transaccionId);
+    @Operation(summary = "Alerta generada por una transacción (204 si no generó ninguna)")
+    public ResponseEntity<Alerta> porTransaccion(@PathVariable Long transaccionId) {
+        return alertaService.buscarPorTransaccion(transaccionId)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @PatchMapping("/{id}/asignar")

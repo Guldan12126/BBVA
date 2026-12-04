@@ -4,6 +4,7 @@ import api, { mensajeError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import Icono from '../components/Icono'
 import { Aviso, Badge, Campo, Encabezado, Interruptor, Kpi, Modal, Opciones, PieModal, SeccionForm, SelectEnum, TablaCargando, Vacio } from '../components/UI'
+import MapaDireccion from '../components/MapaDireccion'
 import useApi from '../hooks/useApi'
 import { PERMISOS } from '../menu'
 import { ENUMS, etiqueta, fechaHora, moneda, numero } from '../utils/formato'
@@ -276,14 +277,12 @@ function FormComercio({ comercio, alCerrar, alGuardar }) {
   const [f, setF] = useState({ ...VACIO, ...comercio })
   const [error, setError] = useState(null)
   const [enviando, setEnviando] = useState(false)
+  const [mapa, setMapa] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
   const lat = numeroONull(f.latitud)
   const lon = numeroONull(f.longitud)
-  const errorLat = lat !== null && (lat < -90 || lat > 90) ? 'Debe estar entre -90 y 90' : null
-  const errorLon = lon !== null && (lon < -180 || lon > 180) ? 'Debe estar entre -180 y 180' : null
-  const soloUna = (lat === null) !== (lon === null)
-  const tieneCoordenadas = lat !== null && lon !== null && !errorLat && !errorLon
+  const tieneCoordenadas = lat !== null && lon !== null
 
   async function enviar(e) {
     e.preventDefault()
@@ -336,31 +335,44 @@ function FormComercio({ comercio, alCerrar, alGuardar }) {
           <Campo etiqueta="Ciudad" requerido ancho>
             <input value={f.ciudad} onChange={set('ciudad')} placeholder="Piura" required />
           </Campo>
-          <Campo etiqueta="Latitud" opcional error={errorLat}>
-            <input type="number" step="any" value={f.latitud ?? ''} onChange={set('latitud')} placeholder="-5.1945" />
+          <Campo etiqueta="Punto en el mapa" opcional ancho extra={tieneCoordenadas ? `${lat.toFixed(5)}, ${lon.toFixed(5)}` : null}>
+            <div className="input-mapa">
+              <input readOnly value={tieneCoordenadas ? (f.referencia || 'Ubicación marcada en el mapa') : ''}
+                placeholder="Clic para marcar el comercio en el mapa" onClick={() => setMapa(true)} />
+              <button type="button" onClick={() => setMapa(true)} title="Elegir en el mapa" aria-label="Elegir en el mapa">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" />
+                </svg>
+              </button>
+            </div>
           </Campo>
-          <Campo etiqueta="Longitud" opcional error={errorLon}>
-            <input type="number" step="any" value={f.longitud ?? ''} onChange={set('longitud')} placeholder="-80.6328" />
-          </Campo>
-          <div className={`nota campo-ancho ${soloUna ? 'nota-alerta' : 'nota-info'}`}>
-            <Icono nombre={soloUna ? 'alerta' : 'comercio'} size={16} />
+          <div className="nota campo-ancho nota-info">
+            <Icono nombre="comercio" size={16} />
             <span>
-              {soloUna
-                ? 'Completa latitud y longitud, o deja ambas vacías.'
-                : 'Si las dejas vacías se usan las de la ciudad. Sirven para medir la distancia de la compra a la zona habitual del cliente.'}
+              Si no marcas un punto se usan las coordenadas de la ciudad. Sirven para medir la distancia de la compra a
+              la zona habitual del cliente.
               {tieneCoordenadas && (
                 <>
                   {' '}
-                  <a href={`https://www.google.com/maps?q=${lat},${lon}`} target="_blank" rel="noreferrer">
-                    Ver en el mapa ↗
-                  </a>
+                  <a href={`https://www.google.com/maps?q=${lat},${lon}`} target="_blank" rel="noreferrer">Ver en Google Maps ↗</a>
+                  {' · '}
+                  <button type="button" className="enlace-boton" onClick={() => setF({ ...f, latitud: '', longitud: '', referencia: '' })}>
+                    Quitar punto
+                  </button>
                 </>
               )}
             </span>
           </div>
+          {mapa && (
+            <MapaDireccion ciudad={f.ciudad} punto={tieneCoordenadas ? [lat, lon] : null}
+              titulo="Ubicación del comercio" descripcion="Busca el local o haz clic en el mapa. Puedes arrastrar el pin para ajustarlo."
+              alElegir={({ direccion, ciudad, latitud, longitud }) =>
+                setF((p) => ({ ...p, latitud, longitud, referencia: direccion, ciudad: ciudad || p.ciudad }))}
+              alCerrar={() => setMapa(false)} />
+          )}
         </SeccionForm>
 
-        <PieModal alCancelar={alCerrar} enviando={enviando} deshabilitado={!!(errorLat || errorLon || soloUna)}
+        <PieModal alCancelar={alCerrar} enviando={enviando}
           texto={comercio.id ? 'Guardar cambios' : 'Registrar comercio'} />
       </form>
     </Modal>

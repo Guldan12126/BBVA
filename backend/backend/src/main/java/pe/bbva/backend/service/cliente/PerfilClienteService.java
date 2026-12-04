@@ -40,11 +40,7 @@ public class PerfilClienteService {
             PerfilCliente p = new PerfilCliente();
             p.setCliente(cliente);
             p.setCiudadHabitual(cliente.getCiudad());
-            double[] coord = GeoUtils.coordenadas(cliente.getCiudad());
-            if (coord != null) {
-                p.setLatitudHabitual(coord[0]);
-                p.setLongitudHabitual(coord[1]);
-            }
+            ponerCoordenadas(p, coordenadasDe(cliente, cliente.getCiudad()));
             p.setUltimaActualizacion(LocalDateTime.now());
             return perfilRepository.save(p);
         });
@@ -97,11 +93,7 @@ public class PerfilClienteService {
                 .map(Map.Entry::getKey)
                 .ifPresent(ciudad -> {
                     p.setCiudadHabitual(ciudad);
-                    double[] coord = GeoUtils.coordenadas(ciudad);
-                    if (coord != null) {
-                        p.setLatitudHabitual(coord[0]);
-                        p.setLongitudHabitual(coord[1]);
-                    }
+                    ponerCoordenadas(p, coordenadasDe(cliente, ciudad));
                 });
 
         // Horario habitual: entre el percentil 10 y 90 de las horas de compra
@@ -117,5 +109,45 @@ public class PerfilClienteService {
         List<Cliente> clientes = clienteRepository.findAll();
         clientes.forEach(this::recalcular);
         return clientes.size();
+    }
+
+    /**
+     * Tras editar un cliente: si su perfil sigue en la ciudad registrada, toma la nueva ubicación
+     * (el punto del mapa o, si no lo hay, la ciudad).
+     */
+    @Transactional
+    public void sincronizarUbicacion(Cliente cliente) {
+        perfilRepository.findByClienteId(cliente.getId()).ifPresent(p -> {
+            boolean sinCompras = p.getTotalTransacciones() == null || p.getTotalTransacciones() == 0;
+            if (sinCompras || mismaCiudad(p.getCiudadHabitual(), cliente.getCiudad())) {
+                p.setCiudadHabitual(cliente.getCiudad());
+                ponerCoordenadas(p, coordenadasDe(cliente, cliente.getCiudad()));
+                perfilRepository.save(p);
+            }
+        });
+    }
+
+    /**
+     * Coordenadas de la zona habitual: el punto elegido en el mapa si la ciudad es la del cliente;
+     * si no, las de la ciudad conocida (o null).
+     */
+    private static double[] coordenadasDe(Cliente cliente, String ciudad) {
+        if (cliente.getLatitud() != null && cliente.getLongitud() != null
+                && mismaCiudad(ciudad, cliente.getCiudad())) {
+            return new double[]{cliente.getLatitud(), cliente.getLongitud()};
+        }
+        return GeoUtils.coordenadas(ciudad);
+    }
+
+    private static boolean mismaCiudad(String a, String b) {
+        return a != null && b != null && GeoUtils.normalizar(a).equals(GeoUtils.normalizar(b));
+    }
+
+    /** Solo sobrescribe si hay coordenadas; así no se pierden las anteriores. */
+    private static void ponerCoordenadas(PerfilCliente p, double[] coord) {
+        if (coord != null) {
+            p.setLatitudHabitual(coord[0]);
+            p.setLongitudHabitual(coord[1]);
+        }
     }
 }

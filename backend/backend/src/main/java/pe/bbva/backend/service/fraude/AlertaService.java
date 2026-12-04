@@ -113,6 +113,13 @@ public class AlertaService {
     @Transactional(readOnly = true)
     public Page<Alerta> buscar(EstadoAlerta estado, NivelRiesgo nivel, Long asignadoId, Boolean soloActivas,
                                String q, Pageable pageable) {
+        return buscar(estado, nivel, asignadoId, soloActivas, false, q, pageable);
+    }
+
+    /** sinAsignar: solo las alertas que nadie ha tomado todavía. */
+    @Transactional(readOnly = true)
+    public Page<Alerta> buscar(EstadoAlerta estado, NivelRiesgo nivel, Long asignadoId, Boolean soloActivas,
+                               boolean sinAsignar, String q, Pageable pageable) {
         Specification<Alerta> spec = (root, query, cb) -> {
             List<Predicate> p = new ArrayList<>();
             if (estado != null) {
@@ -125,6 +132,8 @@ public class AlertaService {
             }
             if (asignadoId != null) {
                 p.add(cb.equal(root.get("asignadoA").get("id"), asignadoId));
+            } else if (sinAsignar) {
+                p.add(cb.isNull(root.get("asignadoA")));
             }
             if (q != null && !q.isBlank()) {
                 String like = "%" + q.trim().toLowerCase() + "%";
@@ -146,8 +155,8 @@ public class AlertaService {
 
     /** Cola de trabajo: alertas activas ordenadas de mayor a menor probabilidad de fraude. */
     @Transactional(readOnly = true)
-    public Page<Alerta> cola(NivelRiesgo nivel, String q, Pageable pageable) {
-        return buscar(null, nivel, null, true, q, pageable);
+    public Page<Alerta> cola(NivelRiesgo nivel, boolean sinAsignar, String q, Pageable pageable) {
+        return buscar(null, nivel, null, true, sinAsignar, q, pageable);
     }
 
     /** Alertas asignadas al usuario logueado (Analista u Operador). */
@@ -170,6 +179,11 @@ public class AlertaService {
     @Transactional(readOnly = true)
     public Alerta obtener(Long id) {
         return alertaRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Alerta", id));
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Optional<Alerta> buscarPorTransaccion(Long transaccionId) {
+        return alertaRepository.findByTransaccionId(transaccionId);
     }
 
     @Transactional(readOnly = true)

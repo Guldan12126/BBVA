@@ -60,12 +60,13 @@ export default function Clientes() {
         </section>
       )}
 
-      <FormCliente abierto={creando} alCerrar={() => setCreando(false)} alGuardar={(c) => { setCreando(false); recargar(); navigate(`/clientes/${c.id}`) }} />
+      {/* Se monta solo mientras está abierto: al cancelar se descarta lo que se había llenado */}
+      {creando && <FormCliente abierto alCerrar={() => setCreando(false)} alGuardar={(c) => { setCreando(false); recargar(); navigate(`/clientes/${c.id}`) }} />}
     </>
   )
 }
 
-const VACIO = { nombres: '', apellidos: '', dni: '', telefono: '', correo: '', ciudad: 'Piura', direccion: '' }
+const VACIO = { nombres: '', apellidos: '', dni: '', telefono: '', correo: '', ciudad: 'Piura', direccion: '', latitud: null, longitud: null }
 const soloDigitos = (v, max) => v.replace(/\D/g, '').slice(0, max)
 
 /** Formulario para crear o editar un cliente (si recibe "cliente" lo edita). */
@@ -75,17 +76,33 @@ export function FormCliente({ abierto, alCerrar, alGuardar, cliente }) {
   const [enviando, setEnviando] = useState(false)
   const [mapa, setMapa] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  // Si se escribe a mano la ciudad o la dirección, el punto del mapa ya no corresponde
+  const setUbicacion = (k) => (e) => setF({ ...f, [k]: e.target.value, latitud: null, longitud: null })
+  const conPunto = f.latitud != null && f.longitud != null
 
   const iniciales = `${f.nombres?.trim()?.[0] || ''}${f.apellidos?.trim()?.[0] || ''}`.toUpperCase()
   const nombreCompleto = `${f.nombres || ''} ${f.apellidos || ''}`.trim()
-  const dniIncompleto = f.dni && f.dni.length !== 8
+  const dniCompleto = f.dni.length === 8
+  const telefonoIncompleto = f.telefono && f.telefono.length !== 9
+  const correoValido = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.correo || '')
+  const listo = f.nombres.trim() && f.apellidos.trim() && dniCompleto && f.ciudad.trim() && !telefonoIncompleto
+
+  // Estado de cada bloque para la ficha de arriba
+  const pasos = [
+    { texto: 'DNI', ok: dniCompleto },
+    { texto: correoValido ? 'Correo' : 'Teléfono', ok: correoValido || f.telefono?.length === 9, titulo: 'Un medio para validar compras sospechosas' },
+    { texto: 'Ubicación', ok: conPunto, titulo: 'Punto marcado en el mapa (mejora el cálculo de distancia)' },
+  ]
 
   async function enviar(e) {
     e.preventDefault()
     setError(null)
     setEnviando(true)
     try {
-      const body = { ...f, correo: f.correo || null, telefono: f.telefono || null, direccion: f.direccion || null }
+      const body = {
+        ...f, nombres: f.nombres.trim(), apellidos: f.apellidos.trim(), ciudad: f.ciudad.trim(),
+        correo: f.correo?.trim() || null, telefono: f.telefono || null, direccion: f.direccion?.trim() || null,
+      }
       const { data } = cliente ? await api.put(`/api/clientes/${cliente.id}`, body) : await api.post('/api/clientes', body)
       setF(VACIO)
       alGuardar(data)
@@ -100,59 +117,66 @@ export function FormCliente({ abierto, alCerrar, alGuardar, cliente }) {
     <Modal
       titulo={cliente ? 'Editar cliente' : 'Nuevo cliente'}
       subtitulo={cliente ? 'Actualiza los datos del titular' : 'Registra al titular para luego asociarle sus tarjetas'}
-      icono="cliente" abierto={abierto} alCerrar={alCerrar} ancho={640}
+      icono="cliente" abierto={abierto} alCerrar={alCerrar} ancho={680}
     >
       <form onSubmit={enviar} className="form-modal">
         <Aviso alCerrar={() => setError(null)}>{error}</Aviso>
 
-        {/* Vista previa de cómo se verá el cliente */}
-        <div className="ficha-previa">
+        {/* Vista previa en vivo de cómo se verá el cliente */}
+        <div className={`ficha-previa ${nombreCompleto ? 'con-datos' : ''}`}>
           <span className="ficha-avatar">{iniciales || <Icono nombre="cliente" size={20} />}</span>
           <span className="ficha-textos">
             <strong>{nombreCompleto || 'Nombre del cliente'}</strong>
             <small>
-              {f.dni ? `DNI ${f.dni}` : 'DNI'} · {f.ciudad || 'Ciudad'}
+              <span className="mono">{f.dni ? `DNI ${f.dni}` : 'DNI —'}</span> · {f.ciudad || 'Ciudad'}
+              {f.direccion && <> · {f.direccion}</>}
             </small>
+          </span>
+          <span className="ficha-pasos">
+            {pasos.map((p) => (
+              <span key={p.texto} className={`ficha-paso ${p.ok ? 'ok' : ''}`} title={p.titulo}>
+                {p.ok ? <Icono nombre="check" size={13} /> : <i />} {p.texto}
+              </span>
+            ))}
           </span>
         </div>
 
-        <SeccionForm titulo="Datos personales" icono="cliente">
+        <SeccionForm titulo="Datos personales" icono="cliente" clase="form-grid-persona">
           <Campo etiqueta="Nombres" requerido>
-            <input value={f.nombres} onChange={set('nombres')} placeholder="Ej. María Elena" autoFocus required />
+            <input value={f.nombres} onChange={set('nombres')} placeholder="Ej. María Elena" autoComplete="off" autoFocus required />
           </Campo>
           <Campo etiqueta="Apellidos" requerido>
-            <input value={f.apellidos} onChange={set('apellidos')} placeholder="Ej. Castillo Ramos" required />
+            <input value={f.apellidos} onChange={set('apellidos')} placeholder="Ej. Castillo Ramos" autoComplete="off" required />
           </Campo>
-          <Campo etiqueta="DNI" requerido extra={`${f.dni.length}/8`} error={dniIncompleto ? 'El DNI debe tener 8 dígitos' : null}>
-            <InputPrefijo icono="documento" value={f.dni} inputMode="numeric" placeholder="12345678"
+          <Campo etiqueta="DNI" requerido extra={`${f.dni.length}/8`} error={f.dni && !dniCompleto ? 'Faltan dígitos' : null}>
+            <InputPrefijo icono="documento" value={f.dni} inputMode="numeric" placeholder="12345678" autoComplete="off"
               onChange={(e) => setF({ ...f, dni: soloDigitos(e.target.value, 8) })} pattern="\d{8}" title="8 dígitos" required />
           </Campo>
         </SeccionForm>
 
         <SeccionForm titulo="Contacto" icono="telefono">
-          <Campo etiqueta="Teléfono" opcional>
-            <InputPrefijo prefijo="+51" value={f.telefono || ''} inputMode="tel" placeholder="987 654 321"
+          <Campo etiqueta="Teléfono" opcional error={telefonoIncompleto ? 'El celular debe tener 9 dígitos' : null}
+            ayuda="Para llamar si una compra es sospechosa">
+            <InputPrefijo prefijo="+51" value={f.telefono || ''} inputMode="tel" placeholder="987 654 321" autoComplete="off"
               onChange={(e) => setF({ ...f, telefono: soloDigitos(e.target.value, 9) })} />
           </Campo>
-          <Campo etiqueta="Correo electrónico" opcional>
-            <InputPrefijo icono="correo" type="email" value={f.correo || ''} onChange={set('correo')} placeholder="cliente@correo.com" />
+          <Campo etiqueta="Correo electrónico" opcional
+            ayuda={correoValido ? 'Aquí llegarán los avisos de compras sospechosas' : 'Sin correo, las compras sospechosas solo se validan por teléfono'}>
+            <InputPrefijo icono="correo" type="email" value={f.correo || ''} onChange={set('correo')} placeholder="cliente@correo.com" autoComplete="off" />
           </Campo>
-          <div className="nota nota-info campo-ancho">
-            <Icono nombre="campana" size={16} />
-            <span>
-              Al correo le llegarán los avisos de <strong>compras sospechosas</strong> para que el cliente las confirme o
-              rechace. Sin correo, la validación solo podrá hacerse por teléfono.
-            </span>
-          </div>
         </SeccionForm>
 
         <SeccionForm titulo="Ubicación" icono="comercio">
-          <Campo etiqueta="Ciudad" requerido>
-            <input value={f.ciudad} onChange={set('ciudad')} placeholder="Piura" required />
+          <Campo etiqueta="Ciudad" requerido ayuda="Zona habitual de compras del cliente">
+            <input value={f.ciudad} onChange={setUbicacion('ciudad')} placeholder="Piura" required />
           </Campo>
-          <Campo etiqueta="Dirección" opcional>
+          <Campo etiqueta="Dirección" opcional
+            ayuda={conPunto
+              ? <span className="punto-mapa"><Icono nombre="check" size={13} /> Marcada en el mapa
+                  <button type="button" className="enlace-boton" onClick={() => setF({ ...f, latitud: null, longitud: null })}>Quitar</button></span>
+              : 'Márcala en el mapa para medir mejor la distancia de cada compra'}>
             <div className="input-mapa">
-              <input value={f.direccion || ''} onChange={set('direccion')} placeholder="Clic para elegir en el mapa"
+              <input value={f.direccion || ''} onChange={setUbicacion('direccion')} placeholder="Clic para elegir en el mapa"
                 onClick={() => setMapa(true)} />
               <button type="button" onClick={() => setMapa(true)} title="Elegir en el mapa" aria-label="Elegir en el mapa">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -162,12 +186,14 @@ export function FormCliente({ abierto, alCerrar, alGuardar, cliente }) {
             </div>
           </Campo>
           {mapa && (
-            <MapaDireccion direccion={f.direccion} ciudad={f.ciudad}
-              alElegir={({ direccion, ciudad }) => setF((p) => ({ ...p, direccion, ciudad: ciudad || p.ciudad }))} alCerrar={() => setMapa(false)} />
+            <MapaDireccion direccion={f.direccion} ciudad={f.ciudad} punto={conPunto ? [f.latitud, f.longitud] : null}
+              alElegir={({ direccion, ciudad, latitud, longitud }) =>
+                setF((p) => ({ ...p, direccion: direccion || p.direccion, ciudad: ciudad || p.ciudad, latitud, longitud }))}
+              alCerrar={() => setMapa(false)} />
           )}
         </SeccionForm>
 
-        <PieModal alCancelar={alCerrar} enviando={enviando} texto={cliente ? 'Guardar cambios' : 'Registrar cliente'} />
+        <PieModal alCancelar={alCerrar} enviando={enviando} deshabilitado={!listo} texto={cliente ? 'Guardar cambios' : 'Registrar cliente'} />
       </form>
     </Modal>
   )

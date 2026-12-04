@@ -54,6 +54,8 @@ public class ClienteService {
         c.setCorreo(datos.getCorreo());
         c.setCiudad(datos.getCiudad());
         c.setDireccion(datos.getDireccion());
+        c.setLatitud(datos.getLatitud());
+        c.setLongitud(datos.getLongitud());
         return clienteRepository.save(c);
     }
 }

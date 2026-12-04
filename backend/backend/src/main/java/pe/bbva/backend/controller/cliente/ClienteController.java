@@ -2,6 +2,8 @@ package pe.bbva.backend.controller.cliente;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.data.domain.Page;
@@ -36,7 +38,9 @@ public class ClienteController {
 
     public record ClienteRequest(@NotBlank String nombres, @NotBlank String apellidos, @Dni String dni,
                                  String telefono, @Email String correo, @NotBlank String ciudad,
-                                 String direccion) {
+                                 String direccion,
+                                 @DecimalMin("-90") @DecimalMax("90") Double latitud,
+                                 @DecimalMin("-180") @DecimalMax("180") Double longitud) {
 
         Cliente aEntidad() {
             Cliente c = new Cliente();
@@ -47,6 +51,11 @@ public class ClienteController {
             c.setCorreo(correo);
             c.setCiudad(ciudad);
             c.setDireccion(direccion);
+            // Solo se guardan si llegan ambas coordenadas
+            if (latitud != null && longitud != null) {
+                c.setLatitud(latitud);
+                c.setLongitud(longitud);
+            }
             return c;
         }
     }
@@ -97,6 +106,8 @@ public class ClienteController {
 
     @PutMapping("/{id}")
     public Cliente actualizar(@PathVariable Long id, @Valid @RequestBody ClienteRequest req) {
-        return clienteService.actualizar(id, req.aEntidad());
+        Cliente actualizado = clienteService.actualizar(id, req.aEntidad());
+        perfilClienteService.sincronizarUbicacion(actualizado);
+        return actualizado;
     }
 }

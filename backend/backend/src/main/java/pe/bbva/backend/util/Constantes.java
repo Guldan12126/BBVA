@@ -12,6 +12,8 @@ public final class Constantes {
     public static final String[] RUTAS_PUBLICAS = {
             "/api/auth/login",
             "/api/auth/refresh",
+            // Se autentica con el propio refreshToken: debe funcionar aunque el accessToken ya venció
+            "/api/auth/logout",
             "/api/auth/forgot-password",
             "/api/auth/verify-code",
             "/api/auth/reset-password",

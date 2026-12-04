@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import pe.bbva.backend.ia.FeatureBuilder;
 import pe.bbva.backend.model.enums.Canal;
 import pe.bbva.backend.model.enums.Clasificacion;
 import pe.bbva.backend.model.enums.EstadoTransaccion;
@@ -77,6 +78,13 @@ public class TransaccionController {
     @GetMapping("/{id}")
     public Transaccion obtener(@PathVariable Long id) {
         return transaccionService.obtener(id);
+    }
+
+    @GetMapping("/{id}/variables")
+    @Operation(summary = "Variables con las que se evaluó la transacción (monto vs. promedio, distancia, hora, etc.)")
+    public Map<String, Object> variables(@PathVariable Long id) {
+        String v = transaccionService.obtener(id).getVariablesModelo();
+        return v == null || v.isBlank() ? Map.of() : FeatureBuilder.deserializar(v);
     }
 
     @GetMapping("/codigo/{codigo}")

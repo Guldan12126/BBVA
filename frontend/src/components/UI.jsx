@@ -315,13 +315,13 @@ export function PieModal({ alCancelar, enviando, texto = 'Guardar', icono = 'che
 }
 
 /** Grupo de campos con un título (ej. "Datos personales"). */
-export function SeccionForm({ titulo, icono, children, columnas = 2 }) {
+export function SeccionForm({ titulo, icono, children, columnas = 2, clase = '' }) {
   return (
     <fieldset className="seccion-form">
       <legend>
         {icono && <Icono nombre={icono} size={15} />} {titulo}
       </legend>
-      <div className={`form-grid ${columnas === 1 ? 'form-grid-1' : columnas === 3 ? 'form-grid-3' : ''}`}>{children}</div>
+      <div className={`form-grid ${columnas === 1 ? 'form-grid-1' : columnas === 3 ? 'form-grid-3' : ''} ${clase}`}>{children}</div>
     </fieldset>
   )
 }
