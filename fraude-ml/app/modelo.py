@@ -57,6 +57,7 @@ class ModeloEntrenado:
     fecha: str
     muestras: int
     muestras_reales: int
+    muestras_reales_prueba: int = 0
     algoritmo: str = ALGORITMO
     metricas_reales: dict | None = field(default=None)
 
@@ -70,6 +71,7 @@ class ModeloEntrenado:
             "fecha_entrenamiento": self.fecha,
             "muestras": self.muestras,
             "muestras_reales": self.muestras_reales,
+            "muestras_reales_prueba": getattr(self, "muestras_reales_prueba", 0),
             "umbral_alerta_probabilidad": round(self.umbral_alerta, 4),
             "umbral_critico_probabilidad": round(self.umbral_critico, 4),
             "meta_recall": config.META_RECALL,
@@ -161,7 +163,11 @@ def entrenar(feedback: list[Mapping[str, Any]] | None = None, semilla: int = 42)
         origen_real = np.concatenate([origen_real, np.ones(len(y_fb), dtype=bool)])
 
     idx = np.arange(len(y))
-    estrato = y * 2 + origen_real  # reparte fraude/no fraude y real/sintético en los tres conjuntos
+    estrato = y * 2 + origen_real  # intenta repartir fraude/no fraude y real/sintético
+    # Con poco feedback real, algunos estratos tienen una sola fila y sklearn no puede
+    # dividirlos en train/validación/prueba. En ese caso conserva la proporción de clases.
+    if np.bincount(estrato).min() < 5:
+        estrato = y
     idx_ent, idx_resto = train_test_split(idx, test_size=0.4, stratify=estrato, random_state=semilla)
     idx_val, idx_prueba = train_test_split(idx_resto, test_size=0.5, stratify=estrato[idx_resto],
                                            random_state=semilla)
@@ -184,7 +190,7 @@ def entrenar(feedback: list[Mapping[str, Any]] | None = None, semilla: int = 42)
         metricas_reales = evaluar(y[idx_prueba][reales_prueba], p_prueba[reales_prueba], u_alerta)
 
     return ModeloEntrenado(
-        version="gb-" + datetime.now().strftime("%Y%m%d-%H%M%S"),
+        version="gb-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"),
         estimador=estimador,
         umbral_alerta=u_alerta,
         umbral_critico=u_critico,
@@ -193,6 +199,7 @@ def entrenar(feedback: list[Mapping[str, Any]] | None = None, semilla: int = 42)
         fecha=datetime.now().isoformat(timespec="seconds"),
         muestras=int(len(y)),
         muestras_reales=int(origen_real.sum()),
+        muestras_reales_prueba=int(origen_real[idx_prueba].sum()),
         metricas_reales=metricas_reales,
     )
 
@@ -289,13 +296,25 @@ class Registro:
         return self.reentrenar([])
 
     def activar(self, m: ModeloEntrenado) -> None:
-        joblib.dump(m, self.carpeta / f"{m.version}.joblib")
-        (self.carpeta / "activo.txt").write_text(m.version)
+        destino = self.carpeta / f"{m.version}.joblib"
+        temporal = destino.with_suffix(".joblib.tmp")
+        joblib.dump(m, temporal)
+        temporal.replace(destino)
+        puntero = self.carpeta / "activo.txt"
+        temporal_puntero = self.carpeta / "activo.txt.tmp"
+        temporal_puntero.write_text(m.version, encoding="utf-8")
+        temporal_puntero.replace(puntero)
         with self._lock:
             self._activo = m
         log.info("Modelo %s activo: %s", m.version, json.dumps(m.metricas))
 
-    # El backend solo envía el feedback nuevo; aquí se acumula el histórico completo.
+    def _guardar_feedback(self, feedback: list[dict]) -> None:
+        temporal = self.archivo_feedback.with_suffix(".jsonl.tmp")
+        contenido = "".join(json.dumps(m, ensure_ascii=False) + "\n" for m in feedback)
+        temporal.write_text(contenido, encoding="utf-8")
+        temporal.replace(self.archivo_feedback)
+
+    # El backend envía solo feedback pendiente; el histórico aceptado vive aquí.
     def feedback_historico(self) -> list[dict]:
         if not self.archivo_feedback.exists():
             return []
@@ -306,15 +325,26 @@ class Registro:
                 por_tx[str(f.get("transaccion_id"))] = f  # la última decisión manda
         return list(por_tx.values())
 
+    @staticmethod
+    def _combinar_feedback(historico: list[dict], nuevas: list[dict]) -> list[dict]:
+        """La última etiqueta por transacción prevalece, sin persistir aún candidatos."""
+        por_tx: dict[str, dict] = {}
+        sin_id: list[dict] = []
+        for muestra in [*historico, *nuevas]:
+            tx_id = muestra.get("transaccion_id")
+            if tx_id is None:
+                sin_id.append(muestra)
+            else:
+                por_tx[str(tx_id)] = muestra
+        return [*por_tx.values(), *sin_id]
+
     def reentrenar(self, nuevas: list[dict]) -> ModeloEntrenado:
         if not self._entrenando.acquire(blocking=False):
             raise EntrenamientoRechazado("Ya hay un entrenamiento en curso", {})
         try:
-            if nuevas:
-                with self.archivo_feedback.open("a", encoding="utf-8") as f:
-                    for n in nuevas:
-                        f.write(json.dumps(n, ensure_ascii=False) + "\n")
-            candidato = entrenar(self.feedback_historico())
+            historico = self.feedback_historico()
+            feedback = self._combinar_feedback(historico, nuevas)
+            candidato = entrenar(feedback)
             ok, motivo = cumple_meta(candidato)
             if not ok and self._activo is not None:
                 raise EntrenamientoRechazado(
@@ -324,6 +354,9 @@ class Registro:
                 log.warning("El modelo inicial no alcanza la meta (%s); se activa igual para no quedar sin modelo",
                             motivo)
             self.activar(candidato)
+            # Solo etiquetas incluidas en un modelo activado pasan al histórico durable.
+            if nuevas:
+                self._guardar_feedback(feedback)
             return candidato
         finally:
             self._entrenando.release()

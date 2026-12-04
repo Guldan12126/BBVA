@@ -72,6 +72,10 @@ public class Transaccion {
     @Column(length = 40)
     private String versionModelo;
 
+    @JsonIgnore
+    @Column(columnDefinition = "TEXT")
+    private String variablesModelo;
+
     private Boolean evaluadoPorIa = false;
 
     private Long tiempoEvaluacionMs;
@@ -221,6 +225,14 @@ public class Transaccion {
 
     public void setVersionModelo(String versionModelo) {
         this.versionModelo = versionModelo;
+    }
+
+    public String getVariablesModelo() {
+        return variablesModelo;
+    }
+
+    public void setVariablesModelo(String variablesModelo) {
+        this.variablesModelo = variablesModelo;
     }
 
     public Boolean getEvaluadoPorIa() {

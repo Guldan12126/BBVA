@@ -21,6 +21,7 @@ import pe.bbva.backend.model.enums.EstadoTransaccion;
 import pe.bbva.backend.model.enums.NivelRiesgo;
 import pe.bbva.backend.model.fraude.Alerta;
 import pe.bbva.backend.model.transaccion.Transaccion;
+import pe.bbva.backend.ia.FeatureBuilder;
 import pe.bbva.backend.repository.cliente.TarjetaRepository;
 import pe.bbva.backend.repository.transaccion.TransaccionRepository;
 import pe.bbva.backend.service.cliente.ComercioService;
@@ -113,6 +114,7 @@ public class TransaccionService {
         tx.setEvaluadoPorIa(ev.evaluadoPorIa());
         tx.setVersionModelo(ev.versionModelo());
         tx.setTiempoEvaluacionMs(ev.tiempoMs());
+        tx.setVariablesModelo(FeatureBuilder.serializar(ev.variables()));
 
         double umbralAlerta = parametroService.umbralAlerta();
         double umbralCritico = parametroService.umbralCritico();

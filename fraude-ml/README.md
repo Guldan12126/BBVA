@@ -27,12 +27,12 @@ Tests: `.venv/Scripts/python -m pytest -q`.
 
 Todas salvo `/health` exigen el header `X-API-KEY` (= `app.ia.api-key` del backend).
 
-## Cómo cumple la meta del 95 %
+## Meta de calidad y límites de las métricas
 
 1. **Algoritmo**: Gradient Boosting (scikit-learn) con probabilidades calibradas.
-2. **Datos**: 30 000 transacciones sintéticas con 4 patrones de fraude (compra online de alto
-   valor, prueba de tarjeta, tarjeta clonada en otra ciudad, robo de cuenta en la app) y ruido
-   realista en las etiquetas, más todas las decisiones reales de analistas acumuladas.
+2. **Datos**: hasta 30 000 transacciones sintéticas con 4 patrones de fraude y ruido en las
+   etiquetas, más las decisiones de analistas confirmadas. Los datos sintéticos permiten arrancar
+   y comprobar el flujo; no demuestran el rendimiento sobre fraude real.
 3. **Umbral de alerta**: se elige en un conjunto de validación como el más alto que detecta
    ≥ 96 % de los fraudes (margen sobre el 95 %). **Umbral crítico** (bloqueo automático): el más
    bajo con ≥ 97 % de precisión.
@@ -40,12 +40,15 @@ Todas salvo `/health` exigen el header `X-API-KEY` (= `app.ia.api-key` del backe
 5. **Escala del score**: el modelo convierte su probabilidad para que su umbral de alerta coincida con
    `UMBRAL_ALERTA` del backend y su umbral crítico con `UMBRAL_CRITICO`. El backend envía esos valores en
    cada `/predict`, así que si el administrador los cambia, el modelo se adapta.
-6. **Control de calidad al reentrenar**: si el modelo nuevo no alcanza recall ≥ 95 % y accuracy ≥ 95 %
-   (y ≥ 90 % de recall en los casos reales de analistas), se rechaza (HTTP 422) y sigue el anterior.
+6. **Control de calidad al reentrenar**: si el candidato no alcanza recall ≥ 95 % y accuracy ≥ 95 %
+   en la prueba combinada, o recall ≥ 90 % en la partición real cuando hay al menos 10 etiquetas
+   reales y ambas clases, se rechaza (HTTP 422) y sigue el anterior. Las nuevas etiquetas solo se
+   agregan al histórico después de activar un candidato aceptado.
 
-Resultado actual en prueba: recall ≈ 96.7 %, accuracy ≈ 99.3 %, precisión ≈ 96.2 %, AUC ≈ 0.999.
-**Ojo**: son datos sintéticos. La cifra que vale es `metricas_casos_reales`, que aparece cuando hay
-suficientes decisiones de analistas.
+La prueba combinada incluye muestras sintéticas y reales. `metricas_casos_reales` muestra aparte las
+decisiones reservadas para prueba; si no aparece, aún no hay suficientes casos reales de ambas clases.
+No se puede afirmar 95 % de aciertos en producción hasta medirlo en un volumen representativo de
+resultados reales confirmados.
 
 ## Roles (los controla el backend)
 

@@ -7,6 +7,7 @@ import { PERMISOS } from '../menu'
 import { fechaHora, porcentaje } from '../utils/formato'
 
 const META = 0.95
+const MINIMO_MUESTRAS = 10
 
 /** Estado del microservicio de IA, rendimiento del modelo, parámetros del motor y versiones. */
 export default function Modelo() {
@@ -48,7 +49,7 @@ export default function Modelo() {
             <button className="btn btn-sec" disabled={ocupado} onClick={() => ejecutar(() => api.post('/api/modelo/verificar'), 'Verificación completada')}>
               Verificar conexión
             </button>
-            <button className="btn btn-primario" disabled={ocupado || !e?.feedbackPendiente}
+            <button className="btn btn-primario" disabled={ocupado || (e?.feedbackPendiente ?? 0) < MINIMO_MUESTRAS}
               onClick={async () => (await confirmar({ titulo: '¿Reentrenar el modelo?', mensaje: 'Se entrenará una nueva versión con las decisiones de los analistas y quedará activa al terminar.', textoOk: 'Reentrenar', tono: 'primario', icono: 'ia' })) &&
                 ejecutar(() => api.post('/api/modelo/reentrenar'), (v) => `Nueva versión ${v.version} activa`)}>
               {ocupado ? 'Procesando…' : 'Reentrenar modelo'}
@@ -71,13 +72,13 @@ export default function Modelo() {
                 {!e.habilitado ? 'Integración desactivada' : e.disponible ? 'Modelo de IA en línea' : 'Fuera de línea: se usan las reglas de respaldo'}
               </div>
               <Detalles items={[
-                ['Versión activa', e.versionActiva],
+                ['Versión activa', info.datos?.version || e.versionActiva],
                 ['URL del servicio', <span key="u" className="mono">{e.url}</span>],
                 ['Última verificación', fechaHora(e.ultimaVerificacion)],
                 ['Umbral de alerta', porcentaje(e.umbralAlerta)],
                 ['Umbral crítico (bloqueo)', porcentaje(e.umbralCritico)],
                 ['Peso de la IA en el score', porcentaje(e.pesoIa)],
-                ['Decisiones pendientes para reentrenar', e.feedbackPendiente],
+                ['Decisiones pendientes (mínimo 10)', e.feedbackPendiente],
               ]} />
             </>
           )}
@@ -183,9 +184,10 @@ function Rendimiento({ info, error }) {
     <section className="panel" style={{ marginBottom: 16 }}>
       <h2>Rendimiento del modelo {info.version}</h2>
       <p className="muted texto-pequeno">
-        Meta del sistema: detectar al menos el {porcentaje(META)} de los fraudes con {porcentaje(META)} de aciertos.
-        Medido sobre {m.muestras_prueba} transacciones de prueba que el modelo no vio al entrenar
-        ({info.muestras_reales} etiquetas reales de analistas en el entrenamiento).
+        Objetivo técnico: recall y accuracy de al menos {porcentaje(META)} en la prueba combinada.
+        La evaluación usa {m.muestras_prueba} transacciones que el modelo no vio al entrenar; combina
+        datos sintéticos y etiquetas reales ({info.muestras_reales} en entrenamiento, {info.muestras_reales_prueba ?? 0} en prueba).
+        La prueba sintética no garantiza ese rendimiento en producción.
       </p>
       <div className="kpis">
         <Kpi titulo="Fraudes detectados (recall)" valor={porcentaje(m.recall, 1)} tono={cumple(m.recall)} icono="escudo-ok"

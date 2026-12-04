@@ -1,5 +1,7 @@
 package pe.bbva.backend.ia;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 import pe.bbva.backend.model.cliente.Comercio;
 import pe.bbva.backend.model.cliente.PerfilCliente;
@@ -18,6 +20,9 @@ import java.util.Map;
  */
 @Component
 public class FeatureBuilder {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final TypeReference<Map<String, Object>> MAPA_JSON = new TypeReference<>() { };
 
     public static final String MONTO = "monto";
     public static final String RATIO_MONTO = "ratio_monto_promedio";
@@ -58,6 +63,22 @@ public class FeatureBuilder {
         v.put(INTERNACIONAL, Boolean.TRUE.equals(comercio.getInternacional()));
         v.put("es_no_presencial", tx.getCanal() == Canal.ECOMMERCE || tx.getCanal() == Canal.APP_MOVIL);
         return v;
+    }
+
+    public static String serializar(Map<String, Object> variables) {
+        try {
+            return JSON.writeValueAsString(variables);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("No se pudieron guardar las variables de la transacción", e);
+        }
+    }
+
+    public static Map<String, Object> deserializar(String variables) {
+        try {
+            return JSON.readValue(variables, MAPA_JSON);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("No se pudieron leer las variables históricas de la transacción", e);
+        }
     }
 
     private static double redondear(double valor) {

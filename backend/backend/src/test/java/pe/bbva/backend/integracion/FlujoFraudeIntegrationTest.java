@@ -53,6 +53,8 @@ class FlujoFraudeIntegrationTest {
         TransaccionService.Resultado r = simuladorService.generar(true);
         assertThat(r.alerta()).as("una compra fraudulenta debe generar alerta").isNotNull();
         assertThat(r.evaluacion().factores()).isNotEmpty();
+        assertThat(r.transaccion().getVariablesModelo())
+                .contains("ratio_monto_promedio", "categoria_comercio", "es_internacional");
 
         long feedbackAntes = feedbackRepository.count();
         Alerta decidida = alertaService.decidir(r.alerta().getId(), true, "Prueba", true);

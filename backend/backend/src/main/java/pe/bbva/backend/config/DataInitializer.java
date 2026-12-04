@@ -144,7 +144,7 @@ public class DataInitializer implements CommandLineRunner {
                 "Score a partir del cual la transacción se BLOQUEA y la tarjeta se bloquea preventivamente");
         parametroService.inicializar(Constantes.PARAM_PESO_IA, String.valueOf(riesgoProperties.pesoIa()),
                 "Peso del modelo de IA en el score final (el resto lo aportan las reglas)");
-        parametroService.inicializar(Constantes.PARAM_VERSION_MODELO, "xgboost-v1",
+        parametroService.inicializar(Constantes.PARAM_VERSION_MODELO, "pendiente-ml",
                 "Versión del modelo de ML en uso");
     }
 
@@ -195,11 +195,11 @@ public class DataInitializer implements CommandLineRunner {
 
     private void crearVersionInicial() {
         VersionModelo v = new VersionModelo();
-        v.setVersion("xgboost-v1");
-        v.setAlgoritmo("XGBoost");
+        v.setVersion("pendiente-ml");
+        v.setAlgoritmo("Gradient Boosting calibrado");
         v.setEstado(EstadoModelo.ACTIVO);
         v.setFechaEntrenamiento(LocalDateTime.now());
-        v.setObservaciones("Versión inicial. Las métricas se actualizan al entrenar en fraude-ml");
+        v.setObservaciones("Registro inicial; la versión ejecutada se consulta al microservicio fraude-ml");
         versionRepository.save(v);
     }
 

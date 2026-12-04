@@ -5,6 +5,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pe.bbva.backend.exception.BusinessException;
 import pe.bbva.backend.exception.ErrorCode;
 import pe.bbva.backend.ia.EntrenamientoClient;
+import pe.bbva.backend.ia.FeatureBuilder;
 import pe.bbva.backend.ia.ModeloIaClient;
 import pe.bbva.backend.model.enums.EstadoModelo;
 import pe.bbva.backend.model.enums.TipoAccion;
@@ -88,8 +89,10 @@ public class ModeloIaService {
         List<Map<String, Object>> muestras = new ArrayList<>();
         for (FeedbackModelo f : pendientes) {
             Transaccion tx = f.getTransaccion();
-            // Mismas variables que vio el modelo al evaluar la compra (no valores fijos)
-            Map<String, Object> variables = motorRiesgoService.variablesHistoricas(tx);
+            // Usa la foto de variables original; reconstruye solo registros anteriores al cambio.
+            Map<String, Object> variables = tx.getVariablesModelo() != null
+                    ? FeatureBuilder.deserializar(tx.getVariablesModelo())
+                    : motorRiesgoService.variablesHistoricas(tx);
             variables.put("es_fraude", f.getEsFraude());
             // Quién etiquetó: la decisión de un supervisor pesa más en el entrenamiento
             if (f.getUsuario() != null && f.getUsuario().getRol() != null) {
