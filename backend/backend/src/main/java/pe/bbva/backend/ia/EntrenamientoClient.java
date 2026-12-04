@@ -9,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import pe.bbva.backend.config.properties.IaProperties;
 import pe.bbva.backend.exception.IaServiceException;
 
@@ -29,7 +30,9 @@ public class EntrenamientoClient {
             @JsonProperty("recall") Double recallScore,
             @JsonProperty("f1_score") Double f1Score,
             @JsonProperty("auc_roc") Double aucRoc,
-            Integer muestras) {
+            Double accuracy,
+            Integer muestras,
+            @JsonProperty("muestras_reales") Integer muestrasReales) {
     }
 
     private final RestClient restClient;
@@ -55,9 +58,33 @@ public class EntrenamientoClient {
                 throw new IaServiceException("FastAPI no devolvió el resultado del entrenamiento");
             }
             return r;
+        } catch (RestClientResponseException e) {
+            // 422: el modelo nuevo no alcanzó la meta (recall >= 95 %) y se mantiene el anterior
+            String detalle = mensajeDeError(e);
+            log.warn("Reentrenamiento rechazado por fraude-ml: {}", e.getResponseBodyAsString());
+            throw new IaServiceException(e.getStatusCode().value() == 422
+                    ? detalle
+                    : "No se pudo reentrenar el modelo: " + detalle);
         } catch (RestClientException e) {
             log.error("Error al reentrenar el modelo: {}", e.getMessage());
             throw new IaServiceException("No se pudo reentrenar el modelo: " + e.getMessage());
         }
+    }
+
+    /** FastAPI responde {"detail": "..."} o {"detail": {"mensaje": "...", "metricas": {...}}}. */
+    private static String mensajeDeError(RestClientResponseException e) {
+        try {
+            Map<?, ?> cuerpo = e.getResponseBodyAs(Map.class);
+            Object detail = cuerpo == null ? null : cuerpo.get("detail");
+            if (detail instanceof Map<?, ?> d && d.get("mensaje") != null) {
+                return String.valueOf(d.get("mensaje"));
+            }
+            if (detail != null) {
+                return String.valueOf(detail);
+            }
+        } catch (RuntimeException ignorada) {
+            // cuerpo no JSON: se devuelve tal cual
+        }
+        return e.getResponseBodyAsString();
     }
 }

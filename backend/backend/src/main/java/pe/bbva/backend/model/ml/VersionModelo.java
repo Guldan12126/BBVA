@@ -34,6 +34,9 @@ public class VersionModelo {
 
     private Double aucRoc;
 
+    /** Porcentaje de aciertos totales (meta del proyecto: >= 95 %) */
+    private Double accuracyScore;
+
     private Integer muestrasEntrenamiento;
 
     private LocalDateTime fechaEntrenamiento;
@@ -106,6 +109,14 @@ public class VersionModelo {
 
     public void setAucRoc(Double aucRoc) {
         this.aucRoc = aucRoc;
+    }
+
+    public Double getAccuracyScore() {
+        return accuracyScore;
+    }
+
+    public void setAccuracyScore(Double accuracyScore) {
+        this.accuracyScore = accuracyScore;
     }
 
     public Integer getMuestrasEntrenamiento() {

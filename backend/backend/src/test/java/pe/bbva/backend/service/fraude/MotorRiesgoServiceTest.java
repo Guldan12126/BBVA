@@ -3,6 +3,7 @@ package pe.bbva.backend.service.fraude;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pe.bbva.backend.ia.FeatureBuilder;
@@ -23,12 +24,14 @@ import pe.bbva.backend.service.ml.ParametroModeloService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -103,10 +106,40 @@ class MotorRiesgoServiceTest {
         MotorRiesgoService.ResultadoEvaluacion r = motor.evaluar(tx);
 
         assertThat(r.evaluadoPorIa()).isTrue();
-        assertThat(r.score()).isEqualTo(0.665); // 0.7 * 0.95 + 0.3 * 0.0
-        assertThat(r.nivel()).isEqualTo(NivelRiesgo.MEDIO);
+        // Las reglas no pueden bajar el score del modelo: max(0.95, 0.7 * 0.95 + 0.3 * 0.0)
+        assertThat(r.score()).isEqualTo(0.95);
+        assertThat(r.nivel()).isEqualTo(NivelRiesgo.CRITICO);
         assertThat(r.versionModelo()).isEqualTo("xgboost-v1");
         assertThat(r.factores()).extracting("descripcion").contains("Ubicación atípica");
+    }
+
+    @Test
+    void lasReglasPuedenSubirElScoreDelModelo() {
+        when(parametroService.pesoIa()).thenReturn(0.70);
+        when(reglaFraudeService.evaluar(any(), any()))
+                .thenReturn(new ReglaFraudeService.ResultadoReglas(0.90, List.of(), List.of()));
+        when(modeloIaClient.predecir(any())).thenReturn(Optional.of(new ModeloIaClient.PrediccionResponse(
+                "TX-TEST", 0.30, "BAJO", "gb-test", 5L, List.of())));
+
+        MotorRiesgoService.ResultadoEvaluacion r = motor.evaluar(tx);
+
+        assertThat(r.score()).isEqualTo(0.48); // max(0.30, 0.7 * 0.30 + 0.3 * 0.90)
+        assertThat(r.nivel()).isEqualTo(NivelRiesgo.MEDIO);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void enviaLosUmbralesAlModelo() {
+        when(modeloIaClient.predecir(any())).thenReturn(Optional.empty());
+
+        motor.evaluar(tx);
+
+        ArgumentCaptor<Map<String, Object>> peticion = ArgumentCaptor.forClass(Map.class);
+        verify(modeloIaClient).predecir(peticion.capture());
+        assertThat(peticion.getValue())
+                .containsEntry("umbral_alerta", 0.70)
+                .containsEntry("umbral_critico", 0.90)
+                .containsKey("ratio_monto_promedio");
     }
 
     @Test

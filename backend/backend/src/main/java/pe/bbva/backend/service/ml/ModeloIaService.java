@@ -5,16 +5,14 @@ import org.springframework.transaction.annotation.Transactional;
 import pe.bbva.backend.exception.BusinessException;
 import pe.bbva.backend.exception.ErrorCode;
 import pe.bbva.backend.ia.EntrenamientoClient;
-import pe.bbva.backend.ia.FeatureBuilder;
 import pe.bbva.backend.ia.ModeloIaClient;
-import pe.bbva.backend.model.cliente.PerfilCliente;
 import pe.bbva.backend.model.enums.EstadoModelo;
 import pe.bbva.backend.model.enums.TipoAccion;
 import pe.bbva.backend.model.ml.FeedbackModelo;
 import pe.bbva.backend.model.ml.VersionModelo;
 import pe.bbva.backend.model.transaccion.Transaccion;
 import pe.bbva.backend.repository.ml.VersionModeloRepository;
-import pe.bbva.backend.service.cliente.PerfilClienteService;
+import pe.bbva.backend.service.fraude.MotorRiesgoService;
 import pe.bbva.backend.service.reporte.AuditoriaService;
 
 import java.time.LocalDateTime;
@@ -34,21 +32,19 @@ public class ModeloIaService {
     private final VersionModeloRepository versionRepository;
     private final FeedbackService feedbackService;
     private final ParametroModeloService parametroService;
-    private final PerfilClienteService perfilClienteService;
-    private final FeatureBuilder featureBuilder;
+    private final MotorRiesgoService motorRiesgoService;
     private final AuditoriaService auditoriaService;
 
     public ModeloIaService(ModeloIaClient modeloIaClient, EntrenamientoClient entrenamientoClient,
                            VersionModeloRepository versionRepository, FeedbackService feedbackService,
-                           ParametroModeloService parametroService, PerfilClienteService perfilClienteService,
-                           FeatureBuilder featureBuilder, AuditoriaService auditoriaService) {
+                           ParametroModeloService parametroService, MotorRiesgoService motorRiesgoService,
+                           AuditoriaService auditoriaService) {
         this.modeloIaClient = modeloIaClient;
         this.entrenamientoClient = entrenamientoClient;
         this.versionRepository = versionRepository;
         this.feedbackService = feedbackService;
         this.parametroService = parametroService;
-        this.perfilClienteService = perfilClienteService;
-        this.featureBuilder = featureBuilder;
+        this.motorRiesgoService = motorRiesgoService;
         this.auditoriaService = auditoriaService;
     }
 
@@ -92,9 +88,13 @@ public class ModeloIaService {
         List<Map<String, Object>> muestras = new ArrayList<>();
         for (FeedbackModelo f : pendientes) {
             Transaccion tx = f.getTransaccion();
-            PerfilCliente perfil = perfilClienteService.obtenerOCrear(tx.getTarjeta().getCliente());
-            Map<String, Object> variables = featureBuilder.construir(tx, perfil, 0, false);
+            // Mismas variables que vio el modelo al evaluar la compra (no valores fijos)
+            Map<String, Object> variables = motorRiesgoService.variablesHistoricas(tx);
             variables.put("es_fraude", f.getEsFraude());
+            // Quién etiquetó: la decisión de un supervisor pesa más en el entrenamiento
+            if (f.getUsuario() != null && f.getUsuario().getRol() != null) {
+                variables.put("rol_etiquetador", f.getUsuario().getRol().name());
+            }
             muestras.add(variables);
         }
 
@@ -112,15 +112,19 @@ public class ModeloIaService {
         v.setRecallScore(r.recallScore());
         v.setF1Score(r.f1Score());
         v.setAucRoc(r.aucRoc());
+        v.setAccuracyScore(r.accuracy());
         v.setMuestrasEntrenamiento(r.muestras() != null ? r.muestras() : muestras.size());
         v.setFechaEntrenamiento(LocalDateTime.now());
-        v.setObservaciones("Reentrenado con " + muestras.size() + " decisiones de analistas");
+        v.setObservaciones("Reentrenado con " + muestras.size() + " decisiones nuevas ("
+                + (r.muestrasReales() != null ? r.muestrasReales() : muestras.size())
+                + " etiquetas reales acumuladas)");
         versionRepository.save(v);
 
         parametroService.guardarVersionActiva(v.getVersion());
         feedbackService.marcarUsados(pendientes);
         auditoriaService.registrar(TipoAccion.REENTRENAR_MODELO, null,
-                "Nueva versión " + v.getVersion() + " (recall=" + v.getRecallScore() + ")");
+                "Nueva versión " + v.getVersion() + " (recall=" + v.getRecallScore()
+                        + ", accuracy=" + v.getAccuracyScore() + ")");
         return v;
     }
 }

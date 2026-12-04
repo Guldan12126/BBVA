@@ -20,6 +20,10 @@ public interface TransaccionRepository extends JpaRepository<Transaccion, Long>,
 
     boolean existsByTarjetaClienteIdAndComercioIdAndIdNot(Long clienteId, Long comercioId, Long id);
 
+    /** ¿El cliente ya había comprado en este comercio antes de esa fecha? (para reconstruir variables) */
+    boolean existsByTarjetaClienteIdAndComercioIdAndFechaHoraBefore(Long clienteId, Long comercioId,
+                                                                    LocalDateTime fecha);
+
     List<Transaccion> findTop100ByTarjetaClienteIdOrderByFechaHoraDesc(Long clienteId);
 
     List<Transaccion> findTop10ByOrderByFechaHoraDesc();

@@ -82,15 +82,22 @@ public class MotorRiesgoService {
         // 2) Reglas configurables
         ReglaFraudeService.ResultadoReglas reglas = reglaFraudeService.evaluar(tx, variables);
 
-        // 3) Modelo de IA (o reglas de respaldo)
-        Optional<ModeloIaClient.PrediccionResponse> ia = modeloIaClient.predecir(variables);
+        // 3) Modelo de IA (o reglas de respaldo). Se envían los umbrales para que el modelo
+        //    alinee su score con ellos (su umbral de recall >= 95 % se convierte en UMBRAL_ALERTA).
+        double umbralAlerta = parametroService.umbralAlerta();
+        double umbralCritico = parametroService.umbralCritico();
+        Map<String, Object> peticion = new LinkedHashMap<>(variables);
+        peticion.put("umbral_alerta", umbralAlerta);
+        peticion.put("umbral_critico", umbralCritico);
+        Optional<ModeloIaClient.PrediccionResponse> ia = modeloIaClient.predecir(peticion);
         ModeloIaClient.PrediccionResponse prediccion = ia.orElseGet(() -> reglasFallback.evaluar(variables));
 
-        // 4) Score final
+        // 4) Score final. Las reglas pueden subir el score del modelo, pero nunca bajarlo:
+        //    si el modelo detecta fraude, la alerta se genera aunque ninguna regla se active.
         double score;
         if (ia.isPresent()) {
             double peso = parametroService.pesoIa();
-            score = peso * prediccion.score() + (1 - peso) * reglas.score();
+            score = Math.max(prediccion.score(), peso * prediccion.score() + (1 - peso) * reglas.score());
         } else {
             score = Math.max(prediccion.score(), reglas.score());
         }
@@ -106,13 +113,27 @@ public class MotorRiesgoService {
         }
 
         score = BigDecimal.valueOf(Math.min(score, 1.0)).setScale(4, RoundingMode.HALF_UP).doubleValue();
-        NivelRiesgo nivel = NivelRiesgo.desdeScore(score, parametroService.umbralAlerta(),
-                parametroService.umbralCritico());
+        NivelRiesgo nivel = NivelRiesgo.desdeScore(score, umbralAlerta, umbralCritico);
         String version = ia.isPresent() && prediccion.versionModelo() != null
                 ? prediccion.versionModelo() : ReglasFallback.VERSION;
 
         return new ResultadoEvaluacion(score, nivel, resumirFactores(factores), ia.isPresent(), version,
                 System.currentTimeMillis() - inicio, listaNegra.isPresent(), variables);
+    }
+
+    /**
+     * Reconstruye las variables de una transacción ya guardada tal como se veían al evaluarla,
+     * para que el modelo se reentrene con los mismos datos que recibe en producción.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> variablesHistoricas(Transaccion tx) {
+        PerfilCliente perfil = perfilClienteService.obtenerOCrear(tx.getTarjeta().getCliente());
+        // La transacción ya está guardada y entra en el conteo: se descuenta
+        long txUltimaHora = Math.max(0, transaccionRepository.countByTarjetaIdAndFechaHoraBetween(
+                tx.getTarjeta().getId(), tx.getFechaHora().minusHours(1), tx.getFechaHora()) - 1);
+        boolean comercioNuevo = !transaccionRepository.existsByTarjetaClienteIdAndComercioIdAndFechaHoraBefore(
+                tx.getTarjeta().getCliente().getId(), tx.getComercio().getId(), tx.getFechaHora());
+        return featureBuilder.construir(tx, perfil, txUltimaHora, comercioNuevo);
     }
 
     /** Quita factores repetidos (se queda con el de mayor impacto) y deja los 5 más importantes. */

@@ -1,17 +1,20 @@
 import { useState } from 'react'
 import api, { mensajeError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import { Aviso, Badge, Cargando, Detalles, Encabezado, Vacio, useConfirmar } from '../components/UI'
+import { Aviso, Badge, Cargando, Detalles, Encabezado, Kpi, Vacio, useConfirmar } from '../components/UI'
 import useApi from '../hooks/useApi'
 import { PERMISOS } from '../menu'
 import { fechaHora, porcentaje } from '../utils/formato'
 
-/** Estado del microservicio de IA, parámetros del motor (umbrales) y versiones del modelo. */
+const META = 0.95
+
+/** Estado del microservicio de IA, rendimiento del modelo, parámetros del motor y versiones. */
 export default function Modelo() {
   const { tieneRol } = useAuth()
   const estado = useApi('/api/modelo/estado')
   const parametros = useApi('/api/parametros')
   const versiones = useApi('/api/modelo/versiones')
+  const info = useApi('/api/modelo/info')
   const [aviso, setAviso] = useState(null)
   const [error, setError] = useState(null)
   const [ocupado, setOcupado] = useState(false)
@@ -29,6 +32,7 @@ export default function Modelo() {
       estado.recargar()
       parametros.recargar()
       versiones.recargar()
+      info.recargar()
     } catch (err) {
       setError(mensajeError(err))
     } finally {
@@ -55,6 +59,8 @@ export default function Modelo() {
       <Aviso tipo="ok" alCerrar={() => setAviso(null)}>{aviso}</Aviso>
       <Aviso alCerrar={() => setError(null)}>{error || estado.error}</Aviso>
 
+      <Rendimiento info={info.datos} error={info.error} />
+
       <div className="grid-2">
         <section className="panel">
           <h2>Estado del servicio</h2>
@@ -80,8 +86,10 @@ export default function Modelo() {
         <section className="panel">
           <h2>Parámetros del motor</h2>
           <p className="muted texto-pequeno">
-            score = peso IA × score del modelo + (1 − peso IA) × score de reglas. Menor al umbral de alerta → aprobada;
-            entre ambos umbrales → en revisión; mayor o igual al crítico → bloqueada.
+            score = máx(score del modelo, peso IA × score del modelo + (1 − peso IA) × score de reglas): las reglas pueden
+            subir el riesgo pero nunca ocultar un fraude que detectó el modelo. Menor al umbral de alerta → aprobada;
+            entre ambos umbrales → en revisión; mayor o igual al crítico → bloqueada. El modelo ajusta su escala para que
+            el umbral de alerta corresponda a detectar al menos el {porcentaje(META)} de los fraudes.
           </p>
           {parametros.datos ? (
             <div className="parametros">
@@ -98,7 +106,7 @@ export default function Modelo() {
           {versiones.datos?.length ? (
             <div className="tabla-scroll">
               <table className="tabla">
-                <thead><tr><th>Versión</th><th>Algoritmo</th><th>Estado</th><th className="der">Precisión</th><th className="der">Recall</th>
+                <thead><tr><th>Versión</th><th>Algoritmo</th><th>Estado</th><th className="der">Aciertos</th><th className="der">Precisión</th><th className="der">Recall</th>
                   <th className="der">AUC-ROC</th><th className="der">Muestras</th><th>Entrenado</th><th>Observaciones</th></tr></thead>
                 <tbody>
                   {versiones.datos.map((v) => (
@@ -106,6 +114,7 @@ export default function Modelo() {
                       <td className="mono">{v.version}</td>
                       <td>{v.algoritmo}</td>
                       <td><Badge valor={v.estado} /></td>
+                      <td className="der">{porcentaje(v.accuracyScore, 1)}</td>
                       <td className="der">{porcentaje(v.precisionScore, 1)}</td>
                       <td className="der">{porcentaje(v.recallScore, 1)}</td>
                       <td className="der">{v.aucRoc?.toFixed(3) ?? '—'}</td>
@@ -142,5 +151,69 @@ function Parametro({ p, editable, alGuardar }) {
         </div>
       ) : <span className="mono">{p.valor}</span>}
     </form>
+  )
+}
+
+const NOMBRES_VARIABLES = {
+  monto: 'Monto',
+  ratio_monto_promedio: 'Monto vs. promedio del cliente',
+  hora: 'Hora',
+  es_madrugada: 'Madrugada',
+  dia_semana: 'Día de la semana',
+  canal: 'Canal',
+  categoria_comercio: 'Categoría del comercio',
+  riesgo_categoria: 'Riesgo de la categoría',
+  distancia_ubicacion_habitual_km: 'Distancia a su zona habitual',
+  transacciones_ultima_hora: 'Compras en la última hora',
+  es_comercio_nuevo: 'Comercio nuevo',
+  es_internacional: 'Internacional',
+  es_no_presencial: 'No presencial',
+}
+
+/** Métricas del modelo activo medidas sobre datos de prueba que no vio al entrenar. */
+function Rendimiento({ info, error }) {
+  if (error) return null // el estado del servicio ya muestra que está fuera de línea
+  if (!info) return <section className="panel"><Cargando /></section>
+  const m = info.metricas || {}
+  const reales = info.metricas_casos_reales
+  const cumple = (v) => (v >= META ? 'verde' : 'rojo')
+  const importancias = Object.entries(info.importancia_variables || {}).filter(([, v]) => v > 0).slice(0, 6)
+  const maximo = importancias[0]?.[1] || 1
+  return (
+    <section className="panel" style={{ marginBottom: 16 }}>
+      <h2>Rendimiento del modelo {info.version}</h2>
+      <p className="muted texto-pequeno">
+        Meta del sistema: detectar al menos el {porcentaje(META)} de los fraudes con {porcentaje(META)} de aciertos.
+        Medido sobre {m.muestras_prueba} transacciones de prueba que el modelo no vio al entrenar
+        ({info.muestras_reales} etiquetas reales de analistas en el entrenamiento).
+      </p>
+      <div className="kpis">
+        <Kpi titulo="Fraudes detectados (recall)" valor={porcentaje(m.recall, 1)} tono={cumple(m.recall)} icono="escudo-ok"
+          detalle={`${m.verdaderos_positivos} detectados · ${m.falsos_negativos} no detectados`} />
+        <Kpi titulo="Aciertos totales (accuracy)" valor={porcentaje(m.accuracy, 1)} tono={cumple(m.accuracy)} icono="check"
+          detalle={`${m.verdaderos_negativos + m.verdaderos_positivos} de ${m.muestras_prueba}`} />
+        <Kpi titulo="Alertas correctas (precisión)" valor={porcentaje(m.precision, 1)} icono="alerta"
+          detalle={`${m.falsos_positivos} falsas alarmas para los analistas`} />
+        <Kpi titulo="Precisión de bloqueos" valor={porcentaje(m.precision_bloqueo, 1)} icono="prohibido"
+          detalle="Bloqueos automáticos que eran fraude" />
+      </div>
+      {reales && (
+        <p className="texto-pequeno">
+          En decisiones reales de analistas: recall {porcentaje(reales.recall, 1)}, aciertos {porcentaje(reales.accuracy, 1)}
+          {' '}({reales.muestras_prueba} casos de prueba).
+        </p>
+      )}
+      {importancias.length > 0 && (
+        <>
+          <h3 className="texto-pequeno muted">Variables que más influyen</h3>
+          {importancias.map(([nombre, valor]) => (
+            <div key={nombre} className="texto-pequeno" style={{ display: 'grid', gridTemplateColumns: 'minmax(120px, 220px) 1fr', gap: 8, alignItems: 'center', marginBottom: 4 }}>
+              <span>{NOMBRES_VARIABLES[nombre] || nombre}</span>
+              <span style={{ display: 'block', height: 8, borderRadius: 4, background: 'var(--primario)', width: `${(valor / maximo) * 100}%` }} />
+            </div>
+          ))}
+        </>
+      )}
+    </section>
   )
 }
