@@ -2,10 +2,14 @@ package pe.bbva.backend.controller.notificacion;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import pe.bbva.backend.model.notificacion.Notificacion;
 import pe.bbva.backend.service.notificacion.NotificacionService;
@@ -26,8 +30,16 @@ public class NotificacionController {
     }
 
     @GetMapping
-    public List<Notificacion> listar() {
-        return notificacionService.listar();
+    @Operation(summary = "Historial de avisos al cliente, paginado (q: cliente, DNI, teléfono o código de alerta)")
+    public Page<Notificacion> listar(@RequestParam(required = false) String q,
+                                     @PageableDefault(size = 20) Pageable pageable) {
+        return notificacionService.buscar(q, pageable);
+    }
+
+    @GetMapping("/por-contactar")
+    @Operation(summary = "Cola del Operador: último aviso no reconocido o vencido de cada alerta activa")
+    public List<Notificacion> porContactar() {
+        return notificacionService.porContactar();
     }
 
     @GetMapping("/{id}")

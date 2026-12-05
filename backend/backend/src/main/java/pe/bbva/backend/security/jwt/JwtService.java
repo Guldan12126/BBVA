@@ -22,7 +22,7 @@ public class JwtService {
 
     public JwtService(JwtProperties props) {
         this.props = props;
-        this.key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(props.secret()));
+        this.key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(validarSecreto(props.secret())));
     }
 
     public String generarToken(Usuario usuario) {
@@ -64,5 +64,23 @@ public class JwtService {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+    }
+
+    /** Clave que estuvo publicada en el repositorio: cualquiera podría firmar tokens con ella. */
+    private static final String SECRETO_PUBLICADO =
+            "ZnJhdWRlLWJidmEtcGl1cmEtY2xhdmUtc2VjcmV0YS0yMDI2LXNlZ3VyaWRhZC1qd3Q=";
+
+    /** Detiene el arranque si falta JWT_SECRET o si se usa la clave que estuvo en el repositorio. */
+    private static String validarSecreto(String secreto) {
+        if (secreto == null || secreto.isBlank()) {
+            throw new IllegalStateException(
+                    "Falta la variable de entorno JWT_SECRET (clave Base64 de al menos 32 bytes). "
+                            + "Genera una con: openssl rand -base64 48");
+        }
+        if (SECRETO_PUBLICADO.equals(secreto.trim())) {
+            throw new IllegalStateException(
+                    "JWT_SECRET usa la clave antigua publicada en el repositorio. Genera una nueva.");
+        }
+        return secreto.trim();
     }
 }

@@ -32,6 +32,7 @@ import pe.bbva.backend.service.fraude.MotorRiesgoService;
 import pe.bbva.backend.service.ml.ParametroModeloService;
 import pe.bbva.backend.util.CodigoGenerator;
 import pe.bbva.backend.util.FechaUtils;
+import pe.bbva.backend.util.GeoUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -83,6 +84,15 @@ public class TransaccionService {
     public Resultado registrar(Long tarjetaId, Long comercioId, BigDecimal monto, Canal canal, String ciudad,
                                Double latitud, Double longitud, String ip, String dispositivo,
                                LocalDateTime fechaHora) {
+        return registrar(tarjetaId, comercioId, monto, canal, ciudad, latitud, longitud, ip, dispositivo,
+                fechaHora, false);
+    }
+
+    /** simulada=true: la generó el Simulador y queda fuera del reentrenamiento del modelo. */
+    @Transactional
+    public Resultado registrar(Long tarjetaId, Long comercioId, BigDecimal monto, Canal canal, String ciudad,
+                               Double latitud, Double longitud, String ip, String dispositivo,
+                               LocalDateTime fechaHora, boolean simulada) {
         Tarjeta tarjeta = tarjetaService.obtener(tarjetaId);
         Comercio comercio = comercioService.obtener(comercioId);
 
@@ -92,11 +102,14 @@ public class TransaccionService {
         tx.setComercio(comercio);
         tx.setMonto(monto);
         tx.setCanal(canal);
-        tx.setCiudad(ciudad != null ? ciudad : comercio.getCiudad());
-        tx.setLatitud(latitud != null ? latitud : comercio.getLatitud());
-        tx.setLongitud(longitud != null ? longitud : comercio.getLongitud());
+        boolean ciudadExplicita = ciudad != null && !ciudad.isBlank();
+        tx.setCiudad(ciudadExplicita ? ciudad.trim() : comercio.getCiudad());
+        Double[] coords = coordenadasCompra(ciudadExplicita ? ciudad : null, latitud, longitud, comercio);
+        tx.setLatitud(coords[0]);
+        tx.setLongitud(coords[1]);
         tx.setIp(ip);
         tx.setDispositivo(dispositivo);
+        tx.setSimulada(simulada);
         tx.setFechaHora(fechaHora != null ? fechaHora : FechaUtils.ahora());
 
         // Tarjeta bloqueada o cancelada: se rechaza sin evaluar
@@ -200,5 +213,26 @@ public class TransaccionService {
     @Transactional(readOnly = true)
     public List<Transaccion> recientes() {
         return transaccionRepository.findTop10ByOrderByFechaHoraDesc();
+    }
+
+    /**
+     * Coordenadas de la compra: las enviadas por el cliente; si no llegan y la ciudad indicada
+     * es distinta a la del comercio (p. ej. "Compra en el extranjero" -> Miami), se usan las de esa
+     * ciudad; si no se conoce la ciudad, las del comercio.
+     */
+    private static Double[] coordenadasCompra(String ciudad, Double latitud, Double longitud, Comercio comercio) {
+        if (latitud != null && longitud != null) {
+            return new Double[]{latitud, longitud};
+        }
+        if (ciudad != null && (comercio.getCiudad() == null
+                || !GeoUtils.normalizar(ciudad).equals(GeoUtils.normalizar(comercio.getCiudad())))) {
+            double[] deCiudad = GeoUtils.coordenadas(ciudad);
+            if (deCiudad != null) {
+                return new Double[]{deCiudad[0], deCiudad[1]};
+            }
+        }
+        return new Double[]{
+                latitud != null ? latitud : comercio.getLatitud(),
+                longitud != null ? longitud : comercio.getLongitud()};
     }
 }

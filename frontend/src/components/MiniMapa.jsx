@@ -7,6 +7,9 @@ import 'leaflet/dist/leaflet.css'
  *   puntos: [{ lat, lon, color, texto, tipo: 'relleno' | 'anillo' }]
  *   linea:  [[lat, lon], [lat, lon]]  (opcional, se dibuja punteada)
  */
+/** Leaflet inserta el texto del tooltip como HTML: se escapa para que nombres de comercio o ciudad no ejecuten código. */
+const escaparHtml = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+
 export default function MiniMapa({ puntos, linea, alto = 260 }) {
   const contenedor = useRef(null)
   const validos = puntos.filter((p) => p.lat != null && p.lon != null)
@@ -31,7 +34,7 @@ export default function MiniMapa({ puntos, linea, alto = 260 }) {
         weight: anillo ? 3 : 2,
         fillColor: p.color,
         fillOpacity: anillo ? 0.15 : 1,
-      }).bindTooltip(p.texto, { direction: 'top', offset: [0, -8] }).addTo(m)
+      }).bindTooltip(escaparHtml(p.texto), { direction: 'top', offset: [0, -8] }).addTo(m)
     })
 
     const limites = L.latLngBounds(validos.map((p) => [p.lat, p.lon]))

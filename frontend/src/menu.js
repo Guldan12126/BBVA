@@ -10,8 +10,8 @@ export const MENU = [
   { ruta: '/', texto: 'Dashboard', icono: 'dashboard', roles: TODOS },
   { ruta: '/alertas', texto: 'Alertas', icono: 'alerta', roles: TODOS },
   { ruta: '/transacciones', texto: 'Transacciones', icono: 'transaccion', roles: TODOS },
-  { ruta: '/casos', texto: 'Casos', icono: 'caso', roles: ['ANALISTA', 'SUPERVISOR', 'OPERADOR'] },
-  { ruta: '/atencion', texto: 'Atención al cliente', icono: 'telefono', roles: ['OPERADOR', 'ANALISTA'] },
+  { ruta: '/casos', texto: 'Casos', icono: 'caso', roles: ['ADMIN', 'ANALISTA', 'SUPERVISOR', 'OPERADOR'] },
+  { ruta: '/atencion', texto: 'Atención al cliente', icono: 'telefono', roles: ['OPERADOR', 'ANALISTA', 'ADMIN'] },
 
   { grupo: 'Catálogos' },
   { ruta: '/clientes', texto: 'Clientes y tarjetas', icono: 'cliente', roles: TODOS },
@@ -47,7 +47,7 @@ export const PERMISOS = {
   editarModelo: ['ADMIN'],
   verAccesos: ['ADMIN'],
   crearCaso: ['ANALISTA', 'SUPERVISOR'],
-  // El Operador ve los casos en modo lectura; solo Analista y Supervisor los modifican
+  // Operador y Administrador ven los casos en modo lectura; solo Analista y Supervisor los modifican
   gestionarCaso: ['ANALISTA', 'SUPERVISOR'],
-  verCasos: ['ANALISTA', 'SUPERVISOR', 'OPERADOR'],
+  verCasos: ['ADMIN', 'ANALISTA', 'SUPERVISOR', 'OPERADOR'],
 }

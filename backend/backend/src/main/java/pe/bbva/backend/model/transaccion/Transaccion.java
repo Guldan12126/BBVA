@@ -52,6 +52,12 @@ public class Transaccion {
     @Column(length = 120)
     private String dispositivo;
 
+    /**
+     * true si la generó el Simulador (demo). Sus decisiones no se usan para reentrenar el modelo.
+     * Columna sin NOT NULL para que Hibernate pueda agregarla a una base con datos (null = real).
+     */
+    private Boolean simulada = false;
+
     @Column(nullable = false)
     private LocalDateTime fechaHora;
 
@@ -177,6 +183,14 @@ public class Transaccion {
 
     public void setDispositivo(String dispositivo) {
         this.dispositivo = dispositivo;
+    }
+
+    public Boolean getSimulada() {
+        return Boolean.TRUE.equals(simulada);
+    }
+
+    public void setSimulada(Boolean simulada) {
+        this.simulada = simulada;
     }
 
     public LocalDateTime getFechaHora() {

@@ -2,6 +2,12 @@ package pe.bbva.backend.service.notificacion;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import jakarta.persistence.criteria.JoinType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -10,6 +16,7 @@ import pe.bbva.backend.config.properties.AppProperties;
 import pe.bbva.backend.exception.ResourceNotFoundException;
 import pe.bbva.backend.model.cliente.Cliente;
 import pe.bbva.backend.model.enums.CanalNotificacion;
+import pe.bbva.backend.model.enums.EstadoAlerta;
 import pe.bbva.backend.model.enums.EstadoNotificacion;
 import pe.bbva.backend.model.fraude.Alerta;
 import pe.bbva.backend.model.notificacion.Notificacion;
@@ -22,6 +29,7 @@ import pe.bbva.backend.util.Constantes;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -205,9 +213,51 @@ public class NotificacionService {
         return props.frontendUrl() + "/validar-compra/" + n.getToken();
     }
 
+    /** Estados del aviso en los que el Operador debe llamar al cliente (más urgente primero). */
+    private static final List<EstadoNotificacion> POR_CONTACTAR =
+            List.of(EstadoNotificacion.NO_RECONOCIDA, EstadoNotificacion.EXPIRADA);
+    private static final List<EstadoAlerta> ALERTAS_ACTIVAS =
+            List.of(EstadoAlerta.PENDIENTE, EstadoAlerta.ASIGNADA, EstadoAlerta.EN_REVISION, EstadoAlerta.ESCALADA);
+
+    /** Historial de avisos paginado. q: nombre, apellido, DNI o teléfono del cliente, o código de alerta. */
     @Transactional(readOnly = true)
-    public List<Notificacion> listar() {
-        return notificacionRepository.findAllByOrderByFechaEnvioDesc();
+    public Page<Notificacion> buscar(String q, Pageable pageable) {
+        Specification<Notificacion> spec = (root, query, cb) -> {
+            if (q == null || q.isBlank()) {
+                return cb.conjunction();
+            }
+            String like = "%" + q.trim().toLowerCase() + "%";
+            var cliente = root.join("cliente", JoinType.LEFT);
+            var alerta = root.join("alerta", JoinType.LEFT);
+            return cb.or(
+                    cb.like(cb.lower(alerta.get("codigo")), like),
+                    cb.like(cb.lower(cliente.get("nombres")), like),
+                    cb.like(cb.lower(cliente.get("apellidos")), like),
+                    cb.like(cb.lower(cb.concat(cb.concat(cliente.get("nombres"), " "), cliente.get("apellidos"))), like),
+                    cb.like(cliente.get("dni"), like),
+                    cb.like(cliente.get("telefono"), like));
+        };
+        Pageable orden = pageable.getSort().isSorted() ? pageable
+                : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                Sort.by(Sort.Direction.DESC, "fechaEnvio"));
+        return notificacionRepository.findAll(spec, orden);
+    }
+
+    /**
+     * Cola del Operador: último aviso de cada alerta activa en el que el cliente no reconoció la compra
+     * o no respondió. Primero los "No reconozco" y, dentro de cada grupo, la mayor probabilidad de fraude.
+     */
+    @Transactional(readOnly = true)
+    public List<Notificacion> porContactar() {
+        Map<Long, Notificacion> unaPorAlerta = new LinkedHashMap<>();
+        for (Notificacion n : notificacionRepository.ultimasPorAlertaActiva(POR_CONTACTAR, ALERTAS_ACTIVAS)) {
+            unaPorAlerta.merge(n.getAlerta().getId(), n, (a, b) -> b.getId() > a.getId() ? b : a);
+        }
+        return unaPorAlerta.values().stream()
+                .sorted(Comparator.comparingInt((Notificacion n) -> POR_CONTACTAR.indexOf(n.getEstado()))
+                        .thenComparing(n -> n.getAlerta().getProbabilidad() == null ? 0.0 : n.getAlerta().getProbabilidad(),
+                                Comparator.reverseOrder()))
+                .toList();
     }
 
     @Transactional(readOnly = true)

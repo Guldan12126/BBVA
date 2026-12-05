@@ -49,6 +49,8 @@ public class ModeloIaClient {
     private volatile long ultimoFallo = 0;
     private volatile boolean disponible = false;
     private volatile LocalDateTime ultimaVerificacion;
+    /** Versión del modelo que reporta fraude-ml en /health (null si no se conoce). */
+    private volatile String versionModelo;
 
     public ModeloIaClient(@Qualifier("iaRestClient") RestClient restClient, IaProperties props) {
         this.restClient = restClient;
@@ -82,13 +84,21 @@ public class ModeloIaClient {
             return false;
         }
         try {
-            restClient.get().uri("/health").retrieve().toBodilessEntity();
+            Map<String, Object> salud = restClient.get().uri("/health").retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Object>>() {
+                    });
+            Object version = salud != null ? salud.get("version_modelo") : null;
+            versionModelo = version != null ? version.toString() : null;
             disponible = true;
             ultimoFallo = 0;
         } catch (RestClientException e) {
             registrarFallo(e);
         }
         return disponible;
+    }
+
+    public String getVersionModelo() {
+        return versionModelo;
     }
 
     /** GET /model/info: versión y métricas del modelo cargado en FastAPI. */

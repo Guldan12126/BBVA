@@ -108,13 +108,16 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/alertas/*/comentarios").hasAnyRole(ANALISTA, SUPERVISOR, OPERADOR)
 
                         // ---------- Casos ----------
-                        // El Operador solo consulta (el cliente llama preguntando por su investigación)
-                        .requestMatchers(HttpMethod.GET, "/api/casos/**").hasAnyRole(ANALISTA, SUPERVISOR, OPERADOR)
+                        // Operador y Administrador solo consultan (el Operador atiende llamadas; el Admin supervisa)
+                        .requestMatchers(HttpMethod.GET, "/api/casos/**").hasAnyRole(ADMIN, ANALISTA, SUPERVISOR, OPERADOR)
                         .requestMatchers("/api/casos/**").hasAnyRole(ANALISTA, SUPERVISOR)
 
                         // ---------- Atención al cliente ----------
+                        // GET /api/atencion/** queda para cualquier usuario logueado (el Admin la consulta en modo lectura)
                         .requestMatchers(HttpMethod.POST, "/api/atencion/**").hasRole(OPERADOR)
                         .requestMatchers(HttpMethod.POST, "/api/notificaciones/**").hasAnyRole(OPERADOR, ANALISTA)
+                        // GET /{id} devuelve el enlace con el token: solo quienes pueden reenviarlo
+                        .requestMatchers(HttpMethod.GET, "/api/notificaciones/{id:\\d+}").hasAnyRole(OPERADOR, ANALISTA)
 
                         // ---------- Catálogos: solo el Administrador los modifica ----------
                         .requestMatchers(HttpMethod.POST, "/api/clientes/**", "/api/comercios/**", "/api/tarjetas").hasRole(ADMIN)

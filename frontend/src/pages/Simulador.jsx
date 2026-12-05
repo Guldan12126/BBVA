@@ -319,7 +319,7 @@ function FormManual({ ocupado, ejecutar, alResultado }) {
 
   const enviar = (e) => {
     e.preventDefault()
-    const body = { ...f, tarjetaId: Number(f.tarjetaId), comercioId: Number(f.comercioId), monto: Number(f.monto) }
+    const body = { ...f, tarjetaId: Number(f.tarjetaId), comercioId: Number(f.comercioId), monto: Number(f.monto), simulada: true }
     if (!body.ciudad) delete body.ciudad
     if (!body.dispositivo) delete body.dispositivo
     ejecutar('manual', () => api.post('/api/transacciones', body), alResultado)

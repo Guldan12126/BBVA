@@ -46,7 +46,9 @@ public class TransaccionController {
                                      String ciudad,
                                      Double latitud,
                                      Double longitud,
-                                     String dispositivo) {
+                                     String dispositivo,
+                                     // true cuando la envía el formulario manual del Simulador
+                                     Boolean simulada) {
     }
 
     private final TransaccionService transaccionService;
@@ -97,7 +99,8 @@ public class TransaccionController {
     public ResponseEntity<Map<String, Object>> registrar(@Valid @RequestBody TransaccionRequest req,
                                                          HttpServletRequest http) {
         TransaccionService.Resultado r = transaccionService.registrar(req.tarjetaId(), req.comercioId(), req.monto(),
-                req.canal(), req.ciudad(), req.latitud(), req.longitud(), http.getRemoteAddr(), req.dispositivo(), null);
+                req.canal(), req.ciudad(), req.latitud(), req.longitud(), http.getRemoteAddr(), req.dispositivo(), null,
+                Boolean.TRUE.equals(req.simulada()));
         return ResponseEntity.status(HttpStatus.CREATED).body(respuesta(r));
     }
 

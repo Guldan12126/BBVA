@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import api, { mensajeError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { Aviso, Badge, Cargando, Detalles, Encabezado, Kpi, Vacio, useConfirmar } from '../components/UI'
@@ -79,6 +79,7 @@ export default function Modelo() {
                 ['Umbral crítico (bloqueo)', porcentaje(e.umbralCritico)],
                 ['Peso de la IA en el score', porcentaje(e.pesoIa)],
                 ['Decisiones pendientes (mínimo 10)', e.feedbackPendiente],
+                ['Decisiones sobre simulaciones (no se usan para entrenar)', e.feedbackSimulado ?? 0],
               ]} />
             </>
           )}
@@ -137,6 +138,8 @@ export default function Modelo() {
 
 function Parametro({ p, editable, alGuardar }) {
   const [valor, setValor] = useState(p.valor)
+  // Si el backend devuelve otro valor (tras guardar o recargar), se refleja en el campo
+  useEffect(() => { setValor(p.valor) }, [p.valor])
   const cambiado = valor !== p.valor
   return (
     <form className="parametro" onSubmit={(e) => { e.preventDefault(); alGuardar(valor) }}>

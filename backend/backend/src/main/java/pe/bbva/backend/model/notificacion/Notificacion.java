@@ -86,6 +86,8 @@ public class Notificacion {
         this.canal = canal;
     }
 
+    /** Secreto del enlace público "¿Reconoces esta compra?": nunca se envía en las respuestas JSON. */
+    @JsonIgnore
     public String getToken() {
         return token;
     }

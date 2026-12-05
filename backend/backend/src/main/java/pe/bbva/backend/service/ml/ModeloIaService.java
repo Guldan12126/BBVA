@@ -60,11 +60,22 @@ public class ModeloIaService {
         m.put("umbralCritico", parametroService.umbralCritico());
         m.put("pesoIa", parametroService.pesoIa());
         m.put("feedbackPendiente", feedbackService.contarPendientes());
+        m.put("feedbackSimulado", feedbackService.contarSimulados());
         return m;
     }
 
+    /**
+     * Revisa /health de fraude-ml y, si está en línea, sincroniza el parámetro VERSION_MODELO_ACTIVA
+     * con la versión realmente cargada (p. ej. "gb-20261204-..."), para que el dashboard no muestre
+     * un valor antiguo como "xgboost-v1" o "pendiente-ml".
+     */
     public boolean verificarSalud() {
-        return modeloIaClient.verificarSalud();
+        boolean ok = modeloIaClient.verificarSalud();
+        String real = modeloIaClient.getVersionModelo();
+        if (ok && real != null && !real.isBlank() && !real.equals(parametroService.versionActiva())) {
+            parametroService.guardarVersionActiva(real);
+        }
+        return ok;
     }
 
     public Map<String, Object> informacionModelo() {

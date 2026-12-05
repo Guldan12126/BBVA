@@ -82,7 +82,7 @@ public class SimuladorService {
         }
         BigDecimal montoFinal = BigDecimal.valueOf(Math.max(monto, 5)).setScale(2, RoundingMode.HALF_UP);
         return transaccionService.registrar(tarjeta.getId(), comercio.getId(), montoFinal, canal, null, null, null,
-                ip, fraudulenta ? "Dispositivo desconocido" : "POS-" + r.nextInt(1000, 9999), fecha);
+                ip, fraudulenta ? "Dispositivo desconocido" : "POS-" + r.nextInt(1000, 9999), fecha, true);
     }
 
     public Map<String, Object> generarLote(int cantidad, int porcentajeFraude) {

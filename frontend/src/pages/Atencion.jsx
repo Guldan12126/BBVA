@@ -3,15 +3,13 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { ModalAtencion, ModalEscalar, alertaActiva, escalarAlerta, registrarLlamada } from '../components/AccionesAlerta'
 import Icono from '../components/Icono'
-import { Aviso, Badge, BarraRiesgo, Encabezado, Kpi, TablaCargando, Vacio } from '../components/UI'
+import { Aviso, Badge, BarraRiesgo, Encabezado, Kpi, Paginacion, TablaCargando, Vacio } from '../components/UI'
 import useApi from '../hooks/useApi'
 import useTiempoReal from '../hooks/useTiempoReal'
 import { PERMISOS } from '../menu'
 import { mensajeError } from '../api/client'
 import { etiqueta, fechaHora, moneda, numero } from '../utils/formato'
 
-/** Respuestas del cliente que obligan a llamarlo, en orden de urgencia. */
-const POR_LLAMAR = ['NO_RECONOCIDA', 'EXPIRADA']
 
 const nombre = (c) => (c ? `${c.nombres} ${c.apellidos}` : '—')
 const esHoy = (f) => f && new Date(f).toDateString() === new Date().toDateString()
@@ -27,7 +25,7 @@ function conCliente(alerta, cliente) {
 }
 
 /**
- * Pantalla del Operador de Atención al Cliente (también la ve el Analista):
+ * Pantalla del Operador de Atención al Cliente (también la ven el Analista y, en modo lectura, el Administrador):
  * clientes por llamar, alertas asignadas, llamadas registradas y avisos enviados.
  * Desde cada fila se puede registrar la llamada o escalar sin entrar a la alerta.
  */
@@ -37,12 +35,22 @@ export default function Atencion() {
   const puedeLlamar = tieneRol(...PERMISOS.registrarAtencion)
   const puedeEscalar = tieneRol(...PERMISOS.escalarAlerta)
 
-  const notificaciones = useApi('/api/notificaciones')
+  const [vista, setVista] = useState('llamar')
+  const [busqueda, setBusqueda] = useState('')
+  // "Avisos enviados" se pagina y busca en el servidor (puede haber miles)
+  const [qAvisos, setQAvisos] = useState('')
+  const [paginaAvisos, setPaginaAvisos] = useState(0)
+  useEffect(() => {
+    const t = setTimeout(() => { setQAvisos(busqueda.trim()); setPaginaAvisos(0) }, 350)
+    return () => clearTimeout(t)
+  }, [busqueda])
+
+  // Cola "Por contactar": el backend ya devuelve un aviso por alerta activa, ordenado por urgencia
+  const porContactar = useApi('/api/notificaciones/por-contactar')
+  const avisos = useApi(vista === 'avisos' ? '/api/notificaciones' : null, { q: qAvisos, page: paginaAvisos, size: 20 })
   const mias = useApi('/api/alertas/mias', { activas: true, size: 100 })
   const atenciones = useApi(esOperador ? '/api/atencion/mias' : null)
 
-  const [vista, setVista] = useState('llamar')
-  const [busqueda, setBusqueda] = useState('')
   const [modal, setModal] = useState(null) // { tipo: 'llamada' | 'escalar', alerta }
   const [errorModal, setErrorModal] = useState(null)
   const [enviando, setEnviando] = useState(false)
@@ -51,10 +59,11 @@ export default function Atencion() {
   const q = busqueda.trim().toLowerCase()
 
   const recargarTodo = useCallback(() => {
-    notificaciones.recargar()
+    porContactar.recargar()
+    avisos.recargar()
     mias.recargar()
     atenciones.recargar()
-  }, [notificaciones.recargar, mias.recargar, atenciones.recargar]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [porContactar.recargar, avisos.recargar, mias.recargar, atenciones.recargar]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Alertas nuevas o cambios en vivo: recarga agrupando varios avisos seguidos
   const espera = useRef(null)
@@ -78,17 +87,7 @@ export default function Atencion() {
   }, [atenciones.datos])
 
   // Por contactar: el último aviso de cada alerta activa en el que el cliente no reconoció o no respondió
-  const porLlamar = useMemo(() => {
-    const ultimo = new Map()
-    for (const n of notificaciones.datos || []) {
-      if (!n.alerta) continue
-      const prev = ultimo.get(n.alerta.id)
-      if (!prev || new Date(n.fechaEnvio) > new Date(prev.fechaEnvio)) ultimo.set(n.alerta.id, n)
-    }
-    return [...ultimo.values()]
-      .filter((n) => POR_LLAMAR.includes(n.estado) && alertaActiva(n.alerta))
-      .sort((a, b) => POR_LLAMAR.indexOf(a.estado) - POR_LLAMAR.indexOf(b.estado) || (b.alerta.probabilidad || 0) - (a.alerta.probabilidad || 0))
-  }, [notificaciones.datos])
+  const porLlamar = useMemo(() => (porContactar.datos || []).filter((n) => alertaActiva(n.alerta)), [porContactar.datos])
 
   const misAlertas = mias.datos?.content || []
   const llamadasHoy = (atenciones.datos || []).filter((t) => esHoy(t.fecha))
@@ -99,7 +98,7 @@ export default function Atencion() {
   const llamarFiltrado = porLlamar.filter((n) => filtroCliente(n.cliente, [n.alerta?.codigo, n.alerta?.transaccion?.comercio?.nombre]))
   const miasFiltrado = misAlertas.filter((a) => filtroCliente(a.transaccion?.tarjeta?.cliente, [a.codigo, a.transaccion?.comercio?.nombre]))
   const llamadasFiltrado = (atenciones.datos || []).filter((t) => filtroCliente(t.alerta?.transaccion?.tarjeta?.cliente, [t.alerta?.codigo, t.observacion]))
-  const avisosFiltrado = (notificaciones.datos || []).filter((n) => filtroCliente(n.cliente, [n.alerta?.codigo]))
+  const listaAvisos = avisos.datos?.content || []
 
   // ---------- Acciones rápidas ----------
   const abrir = (tipo, alerta) => {
@@ -176,7 +175,8 @@ export default function Atencion() {
     { id: 'avisos', texto: 'Avisos enviados' },
   ].filter(Boolean)
 
-  const cargandoInicial = (vista === 'llamar' || vista === 'avisos') ? notificaciones.cargando && !notificaciones.datos
+  const cargandoInicial = vista === 'llamar' ? porContactar.cargando && !porContactar.datos
+    : vista === 'avisos' ? avisos.cargando && !avisos.datos
     : vista === 'mias' ? mias.cargando && !mias.datos : atenciones.cargando && !atenciones.datos
 
   const sinResultados = (
@@ -191,7 +191,7 @@ export default function Atencion() {
         <button className="btn btn-sec" onClick={recargarTodo}><Icono nombre="actualizar" size={16} /> Actualizar</button>
       </Encabezado>
       <Aviso tipo="ok" alCerrar={() => setAviso(null)}>{aviso}</Aviso>
-      <Aviso alCerrar={() => setError(null)}>{error || notificaciones.error || mias.error || atenciones.error}</Aviso>
+      <Aviso alCerrar={() => setError(null)}>{error || porContactar.error || avisos.error || mias.error || atenciones.error}</Aviso>
 
       <div className="kpis">
         <Kpi icono="telefono" titulo="Por contactar" valor={numero(porLlamar.length)} tono={porLlamar.length ? 'naranja' : 'verde'}
@@ -304,14 +304,14 @@ export default function Atencion() {
           ))}
 
           {/* ---------- Avisos enviados ---------- */}
-          {vista === 'avisos' && (!notificaciones.datos?.length ? (
+          {vista === 'avisos' && (listaAvisos.length === 0 ? (qAvisos ? sinResultados : (
             <Vacio icono="correo" titulo="Sin avisos">Todavía no se envió ningún aviso a los clientes.</Vacio>
-          ) : avisosFiltrado.length === 0 ? sinResultados : (
+          )) : (
             <div className="tabla-scroll">
               <table className="tabla">
                 <thead><tr><th>Cliente</th><th>Canal</th><th>Estado</th><th>Enviado</th><th>Respondido</th><th>Alerta</th></tr></thead>
                 <tbody>
-                  {avisosFiltrado.slice(0, 100).map((n) => (
+                  {listaAvisos.map((n) => (
                     <tr key={n.id}>
                       <td>{nombre(n.cliente)}</td>
                       <td>{etiqueta(n.canal)}</td>
@@ -323,7 +323,7 @@ export default function Atencion() {
                   ))}
                 </tbody>
               </table>
-              {avisosFiltrado.length > 100 && <p className="muted tabla-pie">Se muestran los 100 más recientes. Usa la búsqueda para encontrar otros.</p>}
+              <Paginacion pagina={avisos.datos?.page} alCambiar={setPaginaAvisos} />
             </div>
           ))}
         </section>

@@ -43,14 +43,21 @@ public class FeedbackService {
         feedbackRepository.save(f);
     }
 
+    /** Decisiones listas para reentrenar (excluye las transacciones del Simulador). */
     @Transactional(readOnly = true)
     public List<FeedbackModelo> pendientes() {
-        return feedbackRepository.findByUsadoEnEntrenamientoFalse();
+        return feedbackRepository.pendientesReales();
     }
 
     @Transactional(readOnly = true)
     public long contarPendientes() {
-        return feedbackRepository.countByUsadoEnEntrenamientoFalse();
+        return feedbackRepository.contarPendientesReales();
+    }
+
+    /** Decisiones sobre transacciones simuladas: se guardan, pero nunca se envían a entrenar. */
+    @Transactional(readOnly = true)
+    public long contarSimulados() {
+        return feedbackRepository.contarPendientesSimulados();
     }
 
     @Transactional
