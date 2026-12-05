@@ -76,6 +76,16 @@ public class EmailService {
         enviar(correo, "¿Reconoces esta compra? - BBVA", texto);
     }
 
+    /** Aviso interno al equipo de fraude cuando el motor de riesgo crea una alerta. */
+    @Async
+    public void enviarAlertaFraude(java.util.List<String> destinatarios, String asunto, String texto) {
+        if (destinatarios == null) {
+            return;
+        }
+        destinatarios.stream().map(String::trim).filter(d -> !d.isBlank()).distinct()
+                .forEach(d -> enviar(d, asunto, texto));
+    }
+
     private void enviar(String para, String asunto, String texto) {
         JavaMailSender sender = mailSender.getIfAvailable();
         if (!props.mailEnabled() || sender == null || para == null || para.isBlank()) {

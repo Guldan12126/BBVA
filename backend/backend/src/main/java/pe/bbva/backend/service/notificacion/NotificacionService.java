@@ -60,6 +60,7 @@ public class NotificacionService {
     public void procesarAlertaCreada(Long alertaId) {
         alertaRepository.findById(alertaId).ifPresent(alerta -> {
             enviarAlertaDashboard(alerta);
+            enviarAlertaCorreo(alerta);
             crearNotificacionCliente(alerta);
         });
     }
@@ -87,6 +88,50 @@ public class NotificacionService {
         m.put("factores", a.getFactores().stream().map(f -> f.getDescripcion()).toList());
         m.put("fecha", tx.getFechaHora().toString());
         enviar(Constantes.TOPIC_ALERTAS, m);
+    }
+
+    /** Correo "Sospecha de fraude" a los destinatarios de app.mail-alertas-a. */
+    public void enviarAlertaCorreo(Alerta a) {
+        List<String> destinatarios = props.mailAlertasA();
+        if (destinatarios == null || destinatarios.isEmpty()) {
+            return;
+        }
+        Transaccion tx = a.getTransaccion();
+        String factores = a.getFactores().stream()
+                .map(f -> "  - " + f.getDescripcion())
+                .collect(java.util.stream.Collectors.joining("\n"));
+        if (factores.isBlank()) {
+            factores = "  - (sin factores)";
+        }
+        String texto = """
+                Se detectó una transacción sospechosa de fraude.
+
+                Alerta:        %s
+                Nivel riesgo:  %s
+                Probabilidad:  %s
+                Prioridad:     %s
+
+                Transacción:   %s
+                Cliente:       %s
+                Tarjeta:       %s
+                Monto:         %s %s
+                Comercio:      %s
+                Ciudad:        %s
+                Fecha:         %s
+
+                Factores:
+                %s
+
+                Revisa la alerta en: %s/alertas/%d
+
+                BBVA - Prevención de Fraude
+                """.formatted(a.getCodigo(), a.getNivelRiesgo(), a.getProbabilidad(), a.getPrioridad(),
+                tx.getCodigo(), tx.getTarjeta().getCliente().getNombreCompleto(),
+                tx.getTarjeta().getNumeroEnmascarado(), tx.getMoneda(), tx.getMonto(),
+                tx.getComercio().getNombre(), tx.getCiudad(), tx.getFechaHora().format(FORMATO),
+                factores, props.frontendUrl(), a.getId());
+        emailService.enviarAlertaFraude(destinatarios,
+                "⚠ Sospecha de fraude " + a.getNivelRiesgo() + " - " + a.getCodigo(), texto);
     }
 
     public void enviarTransaccionDashboard(Transaccion tx) {

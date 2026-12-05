@@ -11,6 +11,7 @@ public record AppProperties(
         List<String> corsOrigins,
         boolean mailEnabled,
         String mailFrom,
+        List<String> mailAlertasA,
         int notificacionVigenciaMinutos,
         boolean datosDemo) {
 }
