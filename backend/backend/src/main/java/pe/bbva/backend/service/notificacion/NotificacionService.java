@@ -219,7 +219,7 @@ public class NotificacionService {
     private static final List<EstadoAlerta> ALERTAS_ACTIVAS =
             List.of(EstadoAlerta.PENDIENTE, EstadoAlerta.ASIGNADA, EstadoAlerta.EN_REVISION, EstadoAlerta.ESCALADA);
 
-    /** Historial de avisos paginado. q: nombre, apellido, DNI o teléfono del cliente, o código de alerta. */
+    /** Historial de avisos paginado. q: nombre, apellido, DNI o teléfono completos del cliente, o código de alerta. */
     @Transactional(readOnly = true)
     public Page<Notificacion> buscar(String q, Pageable pageable) {
         Specification<Notificacion> spec = (root, query, cb) -> {
@@ -234,8 +234,8 @@ public class NotificacionService {
                     cb.like(cb.lower(cliente.get("nombres")), like),
                     cb.like(cb.lower(cliente.get("apellidos")), like),
                     cb.like(cb.lower(cb.concat(cb.concat(cliente.get("nombres"), " "), cliente.get("apellidos"))), like),
-                    cb.like(cliente.get("dni"), like),
-                    cb.like(cliente.get("telefono"), like));
+                    cb.equal(cliente.get("dniIndice"), q.trim()),
+                    cb.equal(cliente.get("telefonoIndice"), q.trim()));
         };
         Pageable orden = pageable.getSort().isSorted() ? pageable
                 : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),

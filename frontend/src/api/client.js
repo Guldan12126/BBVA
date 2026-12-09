@@ -46,6 +46,38 @@ async function renovarToken() {
   return data
 }
 
+function renovarUnaVez() {
+  renovando = renovando || renovarToken().finally(() => { renovando = null })
+  return renovando
+}
+
+function cerrarSesionExpirada() {
+  guardarSesion(null)
+  window.dispatchEvent(new Event('sesion-expirada'))
+}
+
+function estaVencido(token) {
+  try {
+    const { exp } = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return exp * 1000 < Date.now() + 10_000
+  } catch {
+    return true
+  }
+}
+
+/** Token para el WebSocket: lo renueva antes si ya venció. Devuelve null si no se pudo obtener. */
+export async function obtenerTokenVigente() {
+  const token = leerSesion()?.accessToken
+  if (token && !estaVencido(token)) return token
+  try {
+    return (await renovarUnaVez()).accessToken
+  } catch (e) {
+    // Solo se cierra la sesión si el backend la rechazó, no por un corte de red
+    if (e.response?.status >= 400 && e.response.status < 500) cerrarSesionExpirada()
+    return null
+  }
+}
+
 api.interceptors.response.use(
   (res) => res,
   async (error) => {
@@ -54,14 +86,10 @@ api.interceptors.response.use(
     if (error.response?.status === 401 && !original._reintento && !esAuth) {
       original._reintento = true
       try {
-        renovando = renovando || renovarToken()
-        await renovando
+        await renovarUnaVez()
         return api(original)
       } catch {
-        guardarSesion(null)
-        window.dispatchEvent(new Event('sesion-expirada'))
-      } finally {
-        renovando = null
+        cerrarSesionExpirada()
       }
     }
     return Promise.reject(error)

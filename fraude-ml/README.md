@@ -14,6 +14,7 @@ python -m venv .venv
 
 La primera vez entrena el modelo inicial (~15 s) y lo guarda en `modelos/`.
 Para ver las métricas desde consola: `.venv/Scripts/python entrenar.py`.
+Para compararlo con reglas estáticas, Regresión Logística, SVM, KNN, Árbol de Decisión y Random Forest: `.venv/Scripts/python comparar.py`.
 Tests: `.venv/Scripts/python -m pytest -q`.
 
 ## Endpoints
@@ -29,7 +30,9 @@ Todas salvo `/health` exigen el header `X-API-KEY` (= `app.ia.api-key` del backe
 
 ## Meta de calidad y límites de las métricas
 
-1. **Algoritmo**: Gradient Boosting (scikit-learn) con probabilidades calibradas.
+1. **Algoritmo**: XGBoost con balanceo de clases (`scale_pos_weight`) y probabilidades calibradas.
+   Los factores de cada alerta salen de los **valores SHAP** (TreeSHAP exacto de XGBoost, `pred_contribs`):
+   se suman por factor y se expresan como la parte de la probabilidad que explica cada uno.
 2. **Datos**: hasta 30 000 transacciones sintéticas con 4 patrones de fraude y ruido en las
    etiquetas, más las decisiones de analistas confirmadas. Los datos sintéticos permiten arrancar
    y comprobar el flujo; no demuestran el rendimiento sobre fraude real.

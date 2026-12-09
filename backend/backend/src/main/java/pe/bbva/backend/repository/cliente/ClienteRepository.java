@@ -7,16 +7,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import pe.bbva.backend.model.cliente.Cliente;
 
-import java.util.Optional;
-
 public interface ClienteRepository extends JpaRepository<Cliente, Long> {
 
-    Optional<Cliente> findByDni(String dni);
+    boolean existsByDniIndice(String dni);
 
-    boolean existsByDni(String dni);
-
+    /** El DNI está cifrado: se encuentra solo si se escribe completo. */
     @Query("select c from Cliente c where lower(c.nombres) like lower(concat('%', :q, '%')) "
-            + "or lower(c.apellidos) like lower(concat('%', :q, '%')) or c.dni like concat('%', :q, '%')")
-    Page<Cliente> buscar(@Param("q") String q, Pageable pageable);
+            + "or lower(c.apellidos) like lower(concat('%', :q, '%')) or c.dniIndice = :dni")
+    Page<Cliente> buscar(@Param("q") String q, @Param("dni") String dni, Pageable pageable);
 
 }

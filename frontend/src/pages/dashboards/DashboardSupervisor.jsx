@@ -5,6 +5,7 @@ import {
   aLista, AccesosRapidos, BarrasDia, CabeceraDashboard, COLOR, COLOR_NIVEL, GraficoActividad, iniciales,
   ListaAlertas, minutosATexto, pct, Progreso, ResumenLeyenda, suma, TituloPanel, useDatosDashboard, VacioOk,
 } from './comun'
+import IndicadoresImpacto from './IndicadoresImpacto'
 
 /** Dashboard del Supervisor de Agencia: escaladas, rendimiento del equipo e indicadores de fraude. */
 export default function DashboardSupervisor() {
@@ -51,6 +52,8 @@ export default function DashboardSupervisor() {
           detalle="Promedio desde la alerta hasta la decisión" />
         <Kpi icono="caso" titulo="Casos abiertos" valor={numero(r.casosAbiertos)} detalle="Abiertos o en investigación" />
       </div>
+
+      <IndicadoresImpacto datos={d.impacto} />
 
       <div className="dash-fila dash-fila-2-1">
         <section className="panel dash-prioritarias">

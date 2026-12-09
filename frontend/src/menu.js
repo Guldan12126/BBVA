@@ -26,6 +26,7 @@ export const MENU = [
   { grupo: 'Gestión' },
   { ruta: '/reportes', texto: 'Reportes', icono: 'reporte', roles: ['ADMIN', 'SUPERVISOR'] },
   { ruta: '/auditoria', texto: 'Auditoría', icono: 'auditoria', roles: ['ADMIN', 'SUPERVISOR', 'ANALISTA'] },
+  { ruta: '/encuesta', texto: 'Encuesta', icono: 'check', roles: TODOS },
   { ruta: '/usuarios', texto: 'Usuarios', icono: 'usuarios', roles: ['ADMIN'] },
 ]
 

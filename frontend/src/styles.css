@@ -2029,3 +2029,16 @@ a.login-boton:hover { text-decoration: none; }
 .app .ln-motivo { max-width: 320px; font-size: 13px; color: var(--texto-suave); }
 .app .texto-alerta { color: var(--naranja); font-weight: 600; }
 .app .tabla-lista-negra td { vertical-align: middle; }
+
+/* ---------- Encuesta de usabilidad (SUS) ---------- */
+.encuesta { display: grid; gap: 18px; }
+.encuesta-pregunta { border: 0; border-bottom: 1px solid var(--borde); margin: 0; padding: 0 0 16px; min-width: 0; }
+.encuesta-pregunta legend { font-weight: 600; margin-bottom: 10px; padding: 0; }
+.encuesta-escala { display: flex; flex-wrap: wrap; gap: 8px; }
+.encuesta-escala label {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 60px; padding: 8px 12px;
+  border: 1px solid var(--borde); border-radius: 8px; cursor: pointer;
+}
+.encuesta-escala label.sel { border-color: var(--primario); background: var(--primario-claro); font-weight: 600; }
+.encuesta-escala input { width: auto; margin: 0; }
+.encuesta-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }

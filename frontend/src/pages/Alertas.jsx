@@ -124,7 +124,7 @@ export default function Alertas() {
         <div className="barra-filtros-fila">
           <span className="input-prefijo filtro-buscar">
             <span className="input-prefijo-icono"><Icono nombre="buscar" size={16} /></span>
-            <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Código, cliente o DNI" aria-label="Buscar alertas" />
+            <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Código, cliente o DNI completo" aria-label="Buscar alertas" />
           </span>
           {actual.id === 'todas' && (
             <SelectEnum valores={ENUMS.estadoAlerta} valor={estado} alCambiar={(v) => cambiar({ estado: v })} todos="Todos los estados" aria-label="Estado" />

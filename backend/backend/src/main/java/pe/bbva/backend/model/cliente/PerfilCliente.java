@@ -2,6 +2,7 @@ package pe.bbva.backend.model.cliente;
 
 import com.fasterxml.jackson.annotation.*;
 import jakarta.persistence.*;
+import pe.bbva.backend.security.cifrado.NumeroCifradoConverter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -30,8 +31,12 @@ public class PerfilCliente {
     @Column(length = 80)
     private String ciudadHabitual;
 
+    @Convert(converter = NumeroCifradoConverter.class)
+    @Column(name = "latitud_habitual_cifrada", length = 100)
     private Double latitudHabitual;
 
+    @Convert(converter = NumeroCifradoConverter.class)
+    @Column(name = "longitud_habitual_cifrada", length = 100)
     private Double longitudHabitual;
 
     private Integer horaHabitualInicio = 8;

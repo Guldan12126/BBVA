@@ -12,12 +12,14 @@ import pe.bbva.backend.model.seguridad.Usuario;
 import pe.bbva.backend.model.transaccion.Transaccion;
 import pe.bbva.backend.repository.cliente.TarjetaRepository;
 import pe.bbva.backend.repository.fraude.AlertaRepository;
+import pe.bbva.backend.repository.notificacion.NotificacionRepository;
 import pe.bbva.backend.repository.transaccion.TransaccionRepository;
 import pe.bbva.backend.security.SecurityUtils;
 import pe.bbva.backend.service.fraude.AlertaService;
 import pe.bbva.backend.util.FechaUtils;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,19 +30,25 @@ import java.util.Map;
 public class DashboardService {
 
     private static final int DIAS_ACTIVIDAD = 7;
+    private static final int DIAS_IMPACTO = 30;
 
     private final TransaccionRepository transaccionRepository;
     private final AlertaRepository alertaRepository;
     private final TarjetaRepository tarjetaRepository;
+    private final NotificacionRepository notificacionRepository;
+    private final DisponibilidadService disponibilidadService;
     private final ModeloIaClient modeloIaClient;
     private final SecurityUtils securityUtils;
 
     public DashboardService(TransaccionRepository transaccionRepository, AlertaRepository alertaRepository,
-                            TarjetaRepository tarjetaRepository, ModeloIaClient modeloIaClient,
+                            TarjetaRepository tarjetaRepository, NotificacionRepository notificacionRepository,
+                            DisponibilidadService disponibilidadService, ModeloIaClient modeloIaClient,
                             SecurityUtils securityUtils) {
         this.transaccionRepository = transaccionRepository;
         this.alertaRepository = alertaRepository;
         this.tarjetaRepository = tarjetaRepository;
+        this.notificacionRepository = notificacionRepository;
+        this.disponibilidadService = disponibilidadService;
         this.modeloIaClient = modeloIaClient;
         this.securityUtils = securityUtils;
     }
@@ -97,8 +105,26 @@ public class DashboardService {
             r.put("tarjetasBloqueadas", tarjetaRepository.countByEstado(EstadoTarjeta.BLOQUEADA)
                     + tarjetaRepository.countByEstado(EstadoTarjeta.BLOQUEADA_TEMPORAL));
             r.put("servicioIaDisponible", modeloIaClient.isDisponible());
+            r.put("impacto", impacto());
         }
         return r;
+    }
+
+    /** Indicadores de impacto de los últimos 30 días (sección 11.1 del informe). */
+    private Map<String, Object> impacto() {
+        LocalDateTime desde = FechaUtils.ahora().minusDays(DIAS_IMPACTO);
+        long enviadas = notificacionRepository.countByFechaEnvioAfter(desde);
+        long respondidas = notificacionRepository.countByFechaEnvioAfterAndFechaRespuestaIsNotNull(desde);
+        DisponibilidadService.Disponibilidad disponibilidad = disponibilidadService.ultimosDias(DIAS_IMPACTO);
+
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("avisosEnviados", enviadas);
+        m.put("avisosRespondidos", respondidas);
+        m.put("tasaRespuesta", enviadas == 0 ? null : Math.round(respondidas * 1000.0 / enviadas) / 10.0);
+        m.put("montoEvitado", alertaRepository.montoFraudeEvitado(desde));
+        m.put("disponibilidad", disponibilidad.porcentaje());
+        m.put("disponibilidadDesde", disponibilidad.desde());
+        return m;
     }
 
     private List<Map<String, Object>> actividadUltimosDias(LocalDate hoy) {

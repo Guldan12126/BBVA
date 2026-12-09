@@ -66,7 +66,7 @@ public class ModeloIaService {
 
     /**
      * Revisa /health de fraude-ml y, si está en línea, sincroniza el parámetro VERSION_MODELO_ACTIVA
-     * con la versión realmente cargada (p. ej. "gb-20261204-..."), para que el dashboard no muestre
+     * con la versión realmente cargada (p. ej. "xgb-20261207-..."), para que el dashboard no muestre
      * un valor antiguo como "xgboost-v1" o "pendiente-ml".
      */
     public boolean verificarSalud() {

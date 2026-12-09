@@ -96,7 +96,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/reglas/**", "/api/lista-negra/**").hasRole(ADMIN)
 
                         // ---------- Reportes y auditoría ----------
-                        .requestMatchers("/api/reportes/**").hasAnyRole(ADMIN, SUPERVISOR)
+                        .requestMatchers("/api/reportes/**", "/api/encuesta-sus/resumen").hasAnyRole(ADMIN, SUPERVISOR)
                         .requestMatchers("/api/auditoria/**").hasAnyRole(ADMIN, SUPERVISOR, ANALISTA)
 
                         // ---------- Alertas ----------

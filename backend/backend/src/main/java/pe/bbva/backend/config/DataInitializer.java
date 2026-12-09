@@ -196,7 +196,7 @@ public class DataInitializer implements CommandLineRunner {
     private void crearVersionInicial() {
         VersionModelo v = new VersionModelo();
         v.setVersion("pendiente-ml");
-        v.setAlgoritmo("Gradient Boosting calibrado");
+        v.setAlgoritmo("XGBoost calibrado");
         v.setEstado(EstadoModelo.ACTIVO);
         v.setFechaEntrenamiento(LocalDateTime.now());
         v.setObservaciones("Registro inicial; la versión ejecutada se consulta al microservicio fraude-ml");

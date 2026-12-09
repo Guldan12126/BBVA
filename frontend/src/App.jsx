@@ -18,6 +18,7 @@ const ClienteDetalle = lazy(() => import('./pages/ClienteDetalle'))
 const Clientes = lazy(() => import('./pages/Clientes'))
 const Comercios = lazy(() => import('./pages/Comercios'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Encuesta = lazy(() => import('./pages/Encuesta'))
 const ListaNegra = lazy(() => import('./pages/ListaNegra'))
 const Modelo = lazy(() => import('./pages/Modelo'))
 const Perfil = lazy(() => import('./pages/Perfil'))
@@ -62,6 +63,7 @@ const PAGINAS = [
   ['/simulador', Simulador],
   ['/reportes', Reportes],
   ['/auditoria', Auditoria],
+  ['/encuesta', Encuesta],
   ['/usuarios', Usuarios],
 ]
 

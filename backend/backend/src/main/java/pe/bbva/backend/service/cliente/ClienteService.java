@@ -24,7 +24,7 @@ public class ClienteService {
         if (busqueda == null || busqueda.isBlank()) {
             return clienteRepository.findAll(pageable);
         }
-        return clienteRepository.buscar(busqueda.trim(), pageable);
+        return clienteRepository.buscar(busqueda.trim(), busqueda.trim(), pageable);
     }
 
     @Transactional(readOnly = true)
@@ -34,7 +34,7 @@ public class ClienteService {
 
     @Transactional
     public Cliente crear(Cliente datos) {
-        if (clienteRepository.existsByDni(datos.getDni())) {
+        if (clienteRepository.existsByDniIndice(datos.getDni())) {
             throw new BusinessException(ErrorCode.DNI_YA_REGISTRADO);
         }
         datos.setId(null);
@@ -44,7 +44,7 @@ public class ClienteService {
     @Transactional
     public Cliente actualizar(Long id, Cliente datos) {
         Cliente c = obtener(id);
-        if (!c.getDni().equals(datos.getDni()) && clienteRepository.existsByDni(datos.getDni())) {
+        if (!c.getDni().equals(datos.getDni()) && clienteRepository.existsByDniIndice(datos.getDni())) {
             throw new BusinessException(ErrorCode.DNI_YA_REGISTRADO);
         }
         c.setNombres(datos.getNombres());

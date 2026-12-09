@@ -37,7 +37,7 @@ COLUMNAS = [
     "es_no_presencial",
 ]
 CATEGORICAS = {"canal": CANALES, "categoria_comercio": CATEGORIAS}
-MASCARA_CATEGORICA = [c in CATEGORICAS for c in COLUMNAS]
+TIPOS_XGBOOST = ["c" if c in CATEGORICAS else "q" for c in COLUMNAS]  # categórica / numérica
 
 
 def _numero(valor: Any, defecto: float = 0.0) -> float:
@@ -75,8 +75,7 @@ def matriz(muestras: list[Mapping[str, Any]]) -> np.ndarray:
 
 
 # ---------- Explicaciones ----------
-# Cada factor agrupa variables relacionadas. Para medir su aporte se reemplazan por
-# los valores de una compra "típica" y se ve cuánto baja la probabilidad de fraude.
+# Cada factor agrupa variables relacionadas: su aporte es la suma de sus valores SHAP.
 GRUPOS_FACTORES: dict[str, list[str]] = {
     "ratio_monto_promedio": ["ratio_monto_promedio", "monto"],
     "hora": ["hora", "es_madrugada"],
@@ -88,40 +87,21 @@ GRUPOS_FACTORES: dict[str, list[str]] = {
     "es_internacional": ["es_internacional"],
 }
 
-_IDX = {c: i for i, c in enumerate(COLUMNAS)}
-
-
-def valores_tipicos(fila: list[float]) -> dict[str, float]:
-    """Valores de una compra normal para el mismo cliente (mismo monto promedio)."""
-    ratio = fila[_IDX["ratio_monto_promedio"]]
-    monto = fila[_IDX["monto"]]
-    promedio = monto / ratio if ratio > 0 else monto
-    return {
-        "ratio_monto_promedio": 1.0,
-        "monto": promedio,
-        "hora": 14.0,
-        "es_madrugada": 0.0,
-        "canal": float(CANALES.index("POS")),
-        "es_no_presencial": 0.0,
-        "categoria_comercio": float(CATEGORIAS.index("SUPERMERCADO")),
-        "riesgo_categoria": RIESGO_CATEGORIA["SUPERMERCADO"],
-        "distancia_ubicacion_habitual_km": 5.0,
-        "transacciones_ultima_hora": 0.0,
-        "es_comercio_nuevo": 0.0,
-        "es_internacional": 0.0,
-    }
-
-
-def filas_contrafactuales(fila: list[float]) -> list[list[float]]:
-    """Una fila por factor, con ese factor reemplazado por su valor típico."""
-    tipicos = valores_tipicos(fila)
-    filas = []
-    for columnas in GRUPOS_FACTORES.values():
-        nueva = list(fila)
-        for c in columnas:
-            nueva[_IDX[c]] = tipicos[c]
-        filas.append(nueva)
-    return filas
+def es_atipico(factor: str, v: Mapping[str, Any]) -> bool:
+    """True si el valor se sale de una compra normal y, por lo tanto, sirve como motivo de la alerta."""
+    if factor == "ratio_monto_promedio":
+        ratio = _numero(v.get(factor), 1)
+        return ratio < 0.5 or ratio > 1.2
+    if factor == "hora":
+        hora = _numero(v.get(factor), 12)
+        return hora < 7 or hora >= 23
+    if factor == "canal":
+        return str(v.get("canal", "")).upper() in ("ECOMMERCE", "APP_MOVIL")
+    if factor == "categoria_comercio":
+        return RIESGO_CATEGORIA.get(str(v.get(factor, "")).upper(), 0.0) >= 0.25
+    if factor == "distancia_ubicacion_habitual_km":
+        return _numero(v.get(factor)) > 30
+    return _numero(v.get(factor)) > 0  # compras en la última hora, comercio nuevo, internacional
 
 
 def describir(factor: str, v: Mapping[str, Any]) -> str:

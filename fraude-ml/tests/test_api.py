@@ -49,6 +49,29 @@ def test_fraude_evidente_bloqueado_con_factores(cliente):
     assert all(f["impacto"] > 0 for f in r["factores"])
 
 
+def test_usa_xgboost(cliente):
+    info = cliente.get("/model/info", headers=CLAVE).json()
+    assert info["algoritmo"] == "XGBoost calibrado" and info["version"].startswith("xgb-")
+
+
+def test_shap_suma_la_prediccion_de_xgboost(cliente):
+    """Propiedad de SHAP: valor base + aportes = salida del modelo (log-odds)."""
+    import xgboost as xgb
+    from app.features import TIPOS_XGBOOST, matriz
+    from app.main import registro
+    m, x = registro.activo, matriz([NORMAL, FRAUDE])
+    booster = m.estimador.calibrated_classifiers_[0].estimator.get_booster()
+    datos = xgb.DMatrix(x, feature_types=TIPOS_XGBOOST, enable_categorical=True)
+    base = booster.predict(datos, pred_contribs=True)[:, -1]
+    assert base + m.valores_shap(x).sum(axis=1) == pytest.approx(booster.predict(datos, output_margin=True), abs=1e-3)
+
+
+def test_factores_no_citan_valores_normales(cliente):
+    tx = {**FRAUDE, "es_internacional": False, "es_comercio_nuevo": False, "hora": 14, "es_madrugada": False}
+    nombres = {f["factor"] for f in cliente.post("/predict", json=tx, headers=CLAVE).json()["factores"]}
+    assert nombres and not nombres & {"es_internacional", "es_comercio_nuevo", "hora"}
+
+
 def test_score_respeta_umbrales_del_backend(cliente):
     info = cliente.get("/model/info", headers=CLAVE).json()
     from app.main import registro

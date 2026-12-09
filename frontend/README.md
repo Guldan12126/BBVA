@@ -67,6 +67,7 @@ src/
     ├── Clientes, ClienteDetalle, Comercios
     ├── Reglas, ListaNegra, Modelo, Simulador
     ├── Reportes, Auditoria, Usuarios
+    ├── Encuesta                      (usabilidad SUS)
     └── ValidarCompra                 (página PÚBLICA "¿Reconoces esta compra?")
 ```
 
@@ -88,7 +89,15 @@ Cuando una compra genera alerta, el backend envía al cliente un enlace
 aparece en la consola del backend (línea "Enlace de validación para el cliente…"). Ábrelo en
 el navegador para probar las respuestas "Sí, fui yo" / "No la reconozco".
 
-## 7. Compilar para producción
+## 7. Pruebas
+
+```powershell
+npm test
+```
+
+Usan Vitest y Testing Library (`src/pruebas/`). El backend se simula, así que no hace falta encenderlo.
+
+## 8. Compilar para producción
 
 ```powershell
 npm run build

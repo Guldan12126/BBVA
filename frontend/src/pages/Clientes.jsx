@@ -26,7 +26,7 @@ export default function Clientes() {
 
       <div className="filtros">
         <form className="buscador" onSubmit={(e) => { e.preventDefault(); setSp(busqueda ? { q: busqueda } : {}) }}>
-          <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Nombre, apellido o DNI" aria-label="Buscar cliente" />
+          <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Nombre, apellido o DNI completo" aria-label="Buscar cliente" />
           <button className="btn btn-sec">Buscar</button>
         </form>
       </div>

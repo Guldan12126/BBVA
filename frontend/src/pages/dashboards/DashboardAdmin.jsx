@@ -7,6 +7,7 @@ import {
   aLista, AccesosRapidos, CabeceraDashboard, COLOR, COLOR_NIVEL, EJE, GraficoActividad, haceCuanto, pct, Progreso,
   ResumenLeyenda, Sparkline, suma, TituloPanel, TOOLTIP, useDatosDashboard, variacion,
 } from './comun'
+import IndicadoresImpacto from './IndicadoresImpacto'
 
 const META_MS = 3000
 const COLOR_ROL = { ADMIN: COLOR.azul, ANALISTA: COLOR.turquesa, SUPERVISOR: COLOR.naranja, OPERADOR: COLOR.verde }
@@ -87,6 +88,8 @@ export default function DashboardAdmin() {
         <Kpi icono="usuarios" titulo="Usuarios activos" valor={numero(r.usuariosActivos)}
           detalle={r.usuariosInactivos ? `${r.usuariosInactivos} inactivos o bloqueados` : 'Todos activos'} />
       </div>
+
+      <IndicadoresImpacto datos={d.impacto} />
 
       <div className="dash-fila dash-fila-2-1">
         <section className="panel">

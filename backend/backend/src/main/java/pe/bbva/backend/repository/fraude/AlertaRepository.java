@@ -48,6 +48,13 @@ public interface AlertaRepository extends JpaRepository<Alerta, Long>, JpaSpecif
     List<Alerta> findByFechaDecisionBetween(LocalDateTime desde, LocalDateTime hasta);
 
 
+    /** Monto de las compras que se bloquearon y que el equipo confirmó como fraude desde esa fecha. */
+    @org.springframework.data.jpa.repository.Query("select coalesce(sum(a.transaccion.monto), 0) from Alerta a "
+            + "where a.estado = pe.bbva.backend.model.enums.EstadoAlerta.CONFIRMADA "
+            + "and a.transaccion.estado = pe.bbva.backend.model.enums.EstadoTransaccion.BLOQUEADA "
+            + "and a.fechaDecision >= :desde")
+    java.math.BigDecimal montoFraudeEvitado(@org.springframework.data.repository.query.Param("desde") LocalDateTime desde);
+
     /** Alertas por comercio: [comercioId, total]. */
     @org.springframework.data.jpa.repository.Query(
             "select a.transaccion.comercio.id, count(a) from Alerta a group by a.transaccion.comercio.id")

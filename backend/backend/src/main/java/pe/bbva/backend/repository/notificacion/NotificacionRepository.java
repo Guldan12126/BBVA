@@ -33,6 +33,10 @@ public interface NotificacionRepository extends JpaRepository<Notificacion, Long
     List<Notificacion> findByEstadoAndFechaExpiracionBefore(EstadoNotificacion estado, LocalDateTime limite);
 
 
+    long countByFechaEnvioAfter(LocalDateTime desde);
+
+    long countByFechaEnvioAfterAndFechaRespuestaIsNotNull(LocalDateTime desde);
+
     long countByEstado(EstadoNotificacion estado);
 
     long countByEstadoIn(Collection<EstadoNotificacion> estados);

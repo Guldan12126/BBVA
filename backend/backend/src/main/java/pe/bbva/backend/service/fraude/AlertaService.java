@@ -109,7 +109,7 @@ public class AlertaService {
         return buscar(estado, nivel, asignadoId, soloActivas, null, pageable);
     }
 
-    /** q: busca por código de alerta, nombre/apellido o DNI del cliente. */
+    /** q: busca por código de alerta, nombre/apellido o DNI completo del cliente. */
     @Transactional(readOnly = true)
     public Page<Alerta> buscar(EstadoAlerta estado, NivelRiesgo nivel, Long asignadoId, Boolean soloActivas,
                                String q, Pageable pageable) {
@@ -143,7 +143,7 @@ public class AlertaService {
                         cb.like(cb.lower(cliente.get("nombres")), like),
                         cb.like(cb.lower(cliente.get("apellidos")), like),
                         cb.like(cb.lower(cb.concat(cb.concat(cliente.get("nombres"), " "), cliente.get("apellidos"))), like),
-                        cb.like(cliente.get("dni"), like)));
+                        cb.equal(cliente.get("dniIndice"), q.trim())));
             }
             return cb.and(p.toArray(Predicate[]::new));
         };

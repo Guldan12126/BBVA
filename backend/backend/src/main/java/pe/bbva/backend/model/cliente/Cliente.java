@@ -3,8 +3,14 @@ package pe.bbva.backend.model.cliente;
 import com.fasterxml.jackson.annotation.*;
 import jakarta.persistence.*;
 import pe.bbva.backend.model.base.Auditable;
+import pe.bbva.backend.security.cifrado.IndiceConverter;
+import pe.bbva.backend.security.cifrado.NumeroCifradoConverter;
+import pe.bbva.backend.security.cifrado.TextoCifradoConverter;
 
-/** Cliente del banco, dueño de las tarjetas. */
+/**
+ * Cliente del banco, dueño de las tarjetas.
+ * DNI, teléfono, correo, dirección y coordenadas se guardan cifrados (ver security/cifrado).
+ */
 @Entity
 @Table(name = "clientes")
 @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
@@ -20,24 +26,43 @@ public class Cliente extends Auditable {
     @Column(nullable = false, length = 100)
     private String apellidos;
 
-    @Column(nullable = false, unique = true, length = 8)
+    @Convert(converter = TextoCifradoConverter.class)
+    @Column(nullable = false, length = 1000)
     private String dni;
 
-    @Column(length = 15)
+    /** Huella del DNI: sirve para buscarlo y para que no se repita. */
+    @JsonIgnore
+    @Convert(converter = IndiceConverter.class)
+    @Column(unique = true, length = 70)
+    private String dniIndice;
+
+    @Convert(converter = TextoCifradoConverter.class)
+    @Column(length = 1000)
     private String telefono;
 
-    @Column(length = 150)
+    @JsonIgnore
+    @Convert(converter = IndiceConverter.class)
+    @Column(length = 70)
+    private String telefonoIndice;
+
+    @Convert(converter = TextoCifradoConverter.class)
+    @Column(length = 1000)
     private String correo;
 
     @Column(length = 80)
     private String ciudad;
 
-    @Column(length = 200)
+    @Convert(converter = TextoCifradoConverter.class)
+    @Column(length = 1000)
     private String direccion;
 
     /** Punto elegido en el mapa para la dirección (opcional). */
+    @Convert(converter = NumeroCifradoConverter.class)
+    @Column(name = "latitud_cifrada", length = 100)
     private Double latitud;
 
+    @Convert(converter = NumeroCifradoConverter.class)
+    @Column(name = "longitud_cifrada", length = 100)
     private Double longitud;
 
     public Cliente() {
@@ -73,6 +98,7 @@ public class Cliente extends Auditable {
 
     public void setDni(String dni) {
         this.dni = dni;
+        this.dniIndice = dni;
     }
 
     public String getTelefono() {
@@ -81,6 +107,7 @@ public class Cliente extends Auditable {
 
     public void setTelefono(String telefono) {
         this.telefono = telefono;
+        this.telefonoIndice = telefono;
     }
 
     public String getCorreo() {

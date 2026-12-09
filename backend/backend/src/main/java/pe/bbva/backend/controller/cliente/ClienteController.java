@@ -6,6 +6,7 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -37,8 +38,8 @@ import java.util.List;
 public class ClienteController {
 
     public record ClienteRequest(@NotBlank String nombres, @NotBlank String apellidos, @Dni String dni,
-                                 String telefono, @Email String correo, @NotBlank String ciudad,
-                                 String direccion,
+                                 @Size(max = 15) String telefono, @Email @Size(max = 150) String correo, @NotBlank String ciudad,
+                                 @Size(max = 200) String direccion,
                                  @DecimalMin("-90") @DecimalMax("90") Double latitud,
                                  @DecimalMin("-180") @DecimalMax("180") Double longitud) {
 
@@ -75,7 +76,7 @@ public class ClienteController {
 
     @GetMapping
     public Page<Cliente> listar(@RequestParam(required = false) String q,
-                                @PageableDefault(size = 20) Pageable pageable) {
+                                @PageableDefault(size = 20, sort = "id") Pageable pageable) {
         return clienteService.listar(q, pageable);
     }
 

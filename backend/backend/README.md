@@ -20,6 +20,18 @@ CREATE DATABASE bbva_fraude;
 Si tu usuario/contraseña de PostgreSQL no es `postgres/postgres`, cámbialo en
 `src/main/resources/application-dev.properties`.
 
+### Claves obligatorias
+
+En el archivo `.env` de la raíz del repositorio (no se sube a git) deben estar:
+
+| Variable | Para qué sirve | Cómo generarla |
+|---|---|---|
+| `JWT_SECRET` | Firmar los tokens de sesión | `openssl rand -base64 48` |
+| `DATOS_SECRET` | Cifrar los datos personales de los clientes | `openssl rand -base64 32` |
+
+`DATOS_SECRET` no se puede perder ni cambiar: sin ella, los datos ya cifrados no se pueden leer. Quien use la
+misma base de datos necesita la misma clave.
+
 ## 3. Ejecutar
 
 ```powershell
@@ -66,6 +78,20 @@ Reglas: el código vence en 10 minutos, 3 intentos, 1 solicitud por minuto y se 
 
 El dashboard en React recibe las alertas en tiempo real por WebSocket:
 conectar a `ws://localhost:8080/ws` (STOMP) y suscribirse a `/topic/alertas` y `/topic/transacciones`.
+El mensaje CONNECT debe llevar el header `Authorization: Bearer <accessToken>`; sin él se rechaza la conexión.
+
+### Datos personales cifrados
+
+DNI, teléfono, correo, dirección y coordenadas del cliente se guardan con AES-256-GCM (`security/cifrado`).
+Nombres, apellidos y ciudad quedan legibles para poder buscar por texto. El DNI y el teléfono se buscan **completos**,
+mediante una huella HMAC-SHA256. Al arrancar por primera vez con una base anterior, `CifradoInicial` cifra los
+clientes que ya existían (haz antes una copia de la base: no hay vuelta atrás automática).
+
+### Indicadores de impacto y encuesta
+
+El dashboard del Administrador y del Supervisor muestra los últimos 30 días: avisos respondidos ÷ enviados, monto
+bloqueado y confirmado como fraude, y disponibilidad (tiempo encendido ÷ tiempo total desde la primera medición;
+si apagas la PC, baja). La encuesta SUS se responde en `/encuesta` y es anónima.
 
 ## 7. Endpoints principales
 
@@ -81,6 +107,7 @@ conectar a `ws://localhost:8080/ws` (STOMP) y suscribirse a `/topic/alertas` y `
 | Portal del cliente (público) | `/api/public/validar-compra/{token}` |
 | Atención al cliente | `/api/atencion` · `/api/notificaciones` |
 | Modelo ML | `/api/modelo/estado` · `/versiones` · `/reentrenar` · `/api/parametros` |
+| Encuesta SUS | `/api/encuesta-sus` · `/resumen` |
 | Dashboard y reportes | `/api/dashboard/resumen` · `/api/reportes` · `/api/reportes/{id}/descargar` |
 | Auditoría | `/api/auditoria` · `/api/auditoria/accesos` |
 

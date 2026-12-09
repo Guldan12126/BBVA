@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Client } from '@stomp/stompjs'
+import { obtenerTokenVigente } from '../api/client'
 
 /**
  * Se conecta al WebSocket del backend (STOMP en /ws) y escucha un canal.
  *
  *   useTiempoReal('/topic/alertas', (alerta) => { ... })
  *
+ * La conexión envía el token de la sesión; sin él, el backend la rechaza.
  * Canales disponibles: /topic/alertas y /topic/transacciones.
  * Devuelve true/false según si la conexión está activa.
  */
@@ -21,6 +23,11 @@ export default function useTiempoReal(canal, alRecibir) {
     const cliente = new Client({
       brokerURL: base,
       reconnectDelay: 5000,
+      // Se ejecuta en cada conexión y reconexión, así siempre va un token vigente
+      beforeConnect: async () => {
+        const token = await obtenerTokenVigente()
+        cliente.connectHeaders = token ? { Authorization: `Bearer ${token}` } : {}
+      },
       onConnect: () => {
         setConectado(true)
         cliente.subscribe(canal, (mensaje) => {

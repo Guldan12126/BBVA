@@ -7,6 +7,7 @@ const BACKEND = process.env.BACKEND_URL || 'http://localhost:8080'
 
 export default defineConfig({
   plugins: [react()],
+  test: { environment: 'jsdom', setupFiles: './src/pruebas/preparar.js' },
   server: {
     port: 5173,
     proxy: {
